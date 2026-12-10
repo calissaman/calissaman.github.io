@@ -142,12 +142,23 @@ test("panels pause independently and rapid replay cancels only its own sequence"
   assert.equal(assembly.panel.dataset.assembly, "assembling");
 });
 
+test("replay controls stay available and animate after reduced-motion autoplay is skipped", async (t) => {
+  const run = fixture(t, true);
+  for (let index = 0; index < 2; index++) { run.visible(index); await run.load(index); }
+  for (let index = 0; index < 2; index++) {
+    const { replay } = run.figures[index];
+    assert.equal(replay.hidden, false);
+    replay.fire("click");
+    assert.ok(run.animations(index).length > 0);
+  }
+});
+
 test("reduced motion retains static art and immediately settles both running panels", async (t) => {
   const run = fixture(t, true);
   for (let index = 0; index < 2; index++) { run.visible(index); await run.load(index); }
   for (const { panel, replay } of run.figures) {
     assert.equal(panel.dataset.assembly, "assembled");
-    assert.equal(replay.hidden, true);
+    assert.equal(replay.hidden, false);
   }
   assert.equal(run.animations(0).length + run.animations(1).length, 0);
   run.media.matches = false;
@@ -160,7 +171,7 @@ test("reduced motion retains static art and immediately settles both running pan
   run.document.fire("visibilitychange");
   for (const { panel, replay } of run.figures) {
     assert.equal(panel.dataset.assembly, "assembled");
-    assert.equal(replay.hidden, true);
+    assert.equal(replay.hidden, false);
   }
   assert.equal(run.animations(0).length + run.animations(1).length, 0);
 });
@@ -171,10 +182,10 @@ test("one texture timeout settles its panel without stranding the other replay",
   run.visible(1);
   run.timeouts.values().next().value();
   assert.equal(assembly.panel.dataset.assembly, "assembled");
-  assert.equal(assembly.replay.hidden, true);
+  assert.equal(assembly.replay.hidden, false);
   await run.load(1);
   assert.equal(rows.panel.dataset.assembly, "assembling");
   assert.equal(rows.replay.hidden, false);
   assembly.replay.fire("click");
-  assert.equal(run.animations(0).length, 0);
+  assert.ok(run.animations(0).length > 0);
 });

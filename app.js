@@ -1,6 +1,6 @@
 import { minutesInZone, nightAt } from "./scene-model.js?v=20261026-153";
 import { createScene } from "./scene.js?v=20261117-158";
-import { setupEvalTiles } from "./eval-tiles.js?v=20260912-24";
+import { setupEvalTiles } from "./eval-tiles.js?v=20261211-25";
 
 const root = document.documentElement;
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");

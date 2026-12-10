@@ -10,7 +10,7 @@ function setupFigure(figure) {
   const tiles = Array.from(panel.querySelectorAll(".eval-tile"));
   const rows = figure.dataset.tileMotion === "rows";
   panel.dataset.assembly = "ready";
-  replay.hidden = true;
+  replay.hidden = false;
   if (
     tiles.length !== (rows ? 8 : 12) ||
     tiles.some((tile) => typeof tile.animate !== "function") ||
@@ -40,12 +40,23 @@ function setupFigure(figure) {
     panel.dataset.assembly = "assembled";
   }
 
-  function assemble() {
-    if (!textureReady || preference.matches) return;
+  function assemble({ manual = false } = {}) {
+    if (!manual && (!textureReady || preference.matches)) return;
     const currentGeneration = ++generation;
     animations.forEach((animation) => animation.cancel());
     hasPlayed = true;
     animations = tiles.flatMap((tile, index) => {
+      if (manual && preference.matches) {
+        return tile.animate(
+          [{ opacity: 0.55 }, { opacity: 1 }],
+          {
+            duration: 220,
+            delay: index * 20,
+            easing: "ease-out",
+            fill: "both",
+          },
+        );
+      }
       if (rows) {
         const row = Math.floor(index / 2);
         const column = index % 2;
@@ -145,9 +156,8 @@ function setupFigure(figure) {
   );
   observer.observe(panel);
   document.addEventListener("visibilitychange", syncPlayback);
-  replay.addEventListener("click", assemble);
+  replay.addEventListener("click", () => assemble({ manual: true }));
   preference.addEventListener("change", () => {
-    replay.hidden = preference.matches || !textureReady;
     if (preference.matches) finishImmediately();
   });
   if (preference.matches) finishImmediately();
@@ -169,7 +179,6 @@ function setupFigure(figure) {
     image.onload = null;
     image.onerror = null;
     textureReady = loaded;
-    replay.hidden = !loaded || preference.matches;
     if (loaded) syncPlayback();
     else finishImmediately();
   }
