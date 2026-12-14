@@ -156,15 +156,12 @@ p {
   gap: 26px;
   font-size: 14px;
 }
-.main-nav a,
-.mobile-nav-links a {
+.main-nav a {
+  color: inherit;
   font-family: var(--sans);
   font-size: inherit;
   font-style: normal;
   font-weight: 500;
-}
-.main-nav a {
-  color: inherit;
   line-height: 1.7;
   padding: 10px 0;
   text-shadow: 0 1px 8px #001621;
@@ -748,12 +745,11 @@ p {
 .bio-heading {
   grid-row: span 2;
 }
-.bio-heading h2 {
+.bio-heading h2,
+.evals-section .section-heading h2 {
   font-size: 35px;
 }
-.statement p,
-.evals-section .section-heading p:not(.kicker),
-.eval-summary p {
+.statement p {
   font-size: 18px;
   max-width: 66ch;
 }
@@ -895,6 +891,7 @@ p {
 }
 .eval-summary p {
   color: var(--muted);
+  font-size: 15px;
 }
 .text-link {
   font-size: 13px;
@@ -1324,8 +1321,11 @@ p {
     display: block;
   }
   .bio-heading h2 {
-    font-size: 32px;
     margin-bottom: 25px;
+  }
+  .bio-heading h2,
+  .evals-section .section-heading h2 {
+    font-size: 32px;
   }
   .statement p {
     font-size: 18px;
@@ -1345,6 +1345,7 @@ p {
     font-size: 12px;
   }
   .section-heading p:not(.kicker),
+  .eval-summary p,
   .book-review p:not(.kicker) {
     font-size: 17px;
   }
