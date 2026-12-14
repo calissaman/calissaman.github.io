@@ -1640,7 +1640,7 @@ p {
     color: inherit;
   }
 
-  .mobile-nav-links a:last-child {
+  .mobile-nav-links a:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 
