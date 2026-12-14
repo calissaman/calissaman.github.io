@@ -278,6 +278,27 @@ p {
   z-index: 3;
   cursor: pointer;
 }
+.omakase-sign {
+  z-index: 3;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.omakase-sign span {
+  white-space: nowrap;
+  font: 700 calc(var(--sign-width) / 6.2)/1 var(--sans);
+  color: #d8ffff;
+  text-shadow:
+    0 0 .10em #c4ffff,
+    0 0 .35em #00e8fa,
+    0 0 .8em #00ccd9,
+    0 0 1.5em #00c2d8;
+  transform: rotate(-3deg);
+}
+.omakase-sign:hover span,
+.omakase-sign:focus-visible span {
+  filter: brightness(1.22);
+}
 .flower-song-hotspot {
   z-index: 3;
   cursor: pointer;
@@ -976,6 +997,24 @@ p {
   text-decoration: underline;
   text-underline-offset: 4px;
   font-weight: 500;
+}
+.omakase-note-close {
+  text-align: right;
+}
+.omakase-note a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.omakase-off-menu {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 16px;
+}
+.omakase-off-menu summary {
+  cursor: pointer;
+}
+.omakase-off-menu p {
+  margin: 12px 0 4px;
 }
 .shelf {
   display: grid;

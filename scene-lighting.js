@@ -100,15 +100,6 @@ export const SCENE_LIGHTS = [
     bistro: true,
   },
   {
-    id: "tutu-shelf",
-    name: "shelf tutu kueh lamp",
-    flicker: "lamp",
-    rect: [1147, 598, 35, 33],
-    target: [1156, 606, 19, 19],
-    dome: [1165, 615, 8, 6],
-    bistro: true,
-  },
-  {
     id: "bistro-candle-left",
     name: "sugar gem jar lights",
     flicker: "lamp",

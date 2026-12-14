@@ -26,7 +26,7 @@ import {
   lightButtonRect,
   prepareLightPatches,
   SCENE_LIGHTS,
-} from "./scene-lighting.js?v=20261116-154";
+} from "./scene-lighting.js?v=20261214-161";
 import { createYellowWindows } from "./yellow-windows.js?v=20261024-150";
 import { createFlowers } from "./scene-flowers.js?v=20260913-67";
 import {
@@ -156,7 +156,7 @@ export async function createScene({ onThemeChange } = {}) {
       "canopy-night-v3.png",
       "angsana-flower.png",
       "ceramics-gallery-interior-v2.png",
-      "bistro-room-cyanotype-gems.png",
+      "bistro-room-omakase.webp",
       "park-camellia-day.png",
       "park-camellia-night.png",
       "planter-day-clean.png",
@@ -500,6 +500,22 @@ export async function createScene({ onThemeChange } = {}) {
   );
   bistroTableLink.title = "Visit AI Omakase";
   stage.append(bistroTableLink);
+  const omakaseNote = hero.querySelector(".omakase-note");
+  const offMenu = omakaseNote.querySelector(".omakase-off-menu");
+  const omakaseSign = document.createElement("button");
+  omakaseSign.type = "button";
+  omakaseSign.className = "scene-hotspot omakase-sign";
+  omakaseSign.setAttribute("aria-haspopup", "dialog");
+  omakaseSign.setAttribute("aria-label", "Open the AI Omakase speakeasy note");
+  const tubes = document.createElement("span");
+  tubes.textContent = "AI OMAKASE";
+  tubes.setAttribute("aria-hidden", "true");
+  omakaseSign.append(tubes);
+  omakaseSign.addEventListener("click", () => {
+    offMenu.open = false;
+    omakaseNote.showModal();
+  });
+  stage.append(omakaseSign);
   const monogramButton = document.querySelector(".footer-monogram");
   monogramButton?.addEventListener("click", () => {
     audio?.playHiddenTrack(MONOGRAM_TRACK);
@@ -759,6 +775,11 @@ export async function createScene({ onThemeChange } = {}) {
       pinkDoorButton.style,
       lightButtonRect({ rect: [792, 558, 90, 193] }, layout),
     );
+    Object.assign(
+      omakaseSign.style,
+      lightButtonRect({ rect: [1129, 601, 65, 23] }, layout, 44),
+    );
+    omakaseSign.style.setProperty("--sign-width", `${62 * layout.scale}px`);
     Object.assign(
       bistroTableLink.style,
       lightButtonRect(

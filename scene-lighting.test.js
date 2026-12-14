@@ -88,7 +88,7 @@ function painted(lighting, night) {
 
 test("each lamp and window switches independently and restores exactly on the next click", (t) => {
   const f = fixture(t);
-  assert.equal(new Set(f.buttons.map((b) => b.dataset.light)).size, 26);
+  assert.equal(new Set(f.buttons.map((b) => b.dataset.light)).size, 25);
   for (const button of f.buttons) {
     const baseline = painted(f.lighting, 1);
     assert.equal(button.type, "button");
@@ -153,22 +153,19 @@ test("switches retain their chosen state across day and night changes", (t) => {
   );
 });
 
-test("each tutu kueh lamp loses its glow when switched off and retains that choice through the day", (t) => {
+test("the counter tutu kueh lamp retains its setting through the day", (t) => {
   const f = fixture(t);
-  assert.ok(painted(f.lighting, 1).includes("tutu-shelf-night"));
   assert.ok(painted(f.lighting, 1).includes("tutu-counter-night"));
-  f.button("tutu-shelf").click();
+  f.button("tutu-counter").click();
   for (const minutes of [0, 240, 720, 1080, 1439]) {
     f.lighting.update(minutes);
     f.lighting.step(1);
-    assert.equal(f.button("tutu-shelf").getAttribute("aria-pressed"), "false");
-    assert.equal(f.button("tutu-counter").getAttribute("aria-pressed"), "true");
-    assert.ok(!painted(f.lighting, 0).includes("tutu-shelf-day"));
-    assert.ok(painted(f.lighting, 0).includes("tutu-counter-day"));
+    assert.equal(f.button("tutu-counter").getAttribute("aria-pressed"), "false");
+    assert.ok(!painted(f.lighting, 0).includes("tutu-counter-day"));
   }
-  f.button("tutu-shelf").click();
+  f.button("tutu-counter").click();
   f.lighting.step(1);
-  assert.ok(painted(f.lighting, 0).includes("tutu-shelf-day"));
+  assert.ok(painted(f.lighting, 0).includes("tutu-counter-day"));
 });
 
 test("table lighting follows the bistro fixtures without changing other switches", (t) => {
@@ -266,7 +263,6 @@ test("every lamp and candle flickers smoothly with its own timing at night", (t)
     [
       "green-wall-lamp",
       "bistro-pendant",
-      "tutu-shelf",
       "bistro-candle-left",
       "tutu-counter",
       "street-far-left",

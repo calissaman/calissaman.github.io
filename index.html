@@ -20,7 +20,7 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
     />
-    <link rel="stylesheet" href="styles.css?v=20261117-158" />
+    <link rel="stylesheet" href="styles.css?v=20261214-161" />
     <link rel="stylesheet" href="time-scroller.css?v=20261026-152" />
     <link rel="icon" type="image/png" href="assets/site-monogram.png" />
     <link
@@ -322,6 +322,21 @@
             >
           </div>
           <p class="sr-only scene-status" role="status"></p>
+          <dialog class="sgsf-modal omakase-note" aria-labelledby="omakase-note-title">
+            <div class="sgsf-modal-card">
+              <form method="dialog" class="omakase-note-close">
+                <button class="sgsf-modal-close" aria-label="Close the AI Omakase note">Close</button>
+              </form>
+              <h3 id="omakase-note-title">A seat at the table</h3>
+              <p>You found the AI Omakase speakeasy. Come hungry. Leave curious.</p>
+              <a href="https://aiomakase.live/#episodes">Explore the episodes ↗</a>
+              <details class="omakase-off-menu">
+                <summary>Ask for the off-menu course</summary>
+                <p>What would you ask the next guest if you had one minute at the table?</p>
+                <a href="https://aiomakase.live/questions/">Leave a question ↗</a>
+              </details>
+            </div>
+          </dialog>
           <noscript
             ><p class="scene-notice">
               Explore the rest of the site below. Enable JavaScript for the
@@ -814,7 +829,8 @@
           <div class="contact-copy" data-reveal>
             <p class="kicker">Contact</p>
             <h2 id="contact-title">
-              Open to eval &amp; post-training work and new books/food recs.
+              Open to jamming on evals, new deployments of frontier models and
+              new book recommendations
             </h2>
           </div>
           <div class="contact-links" data-reveal>
@@ -871,6 +887,6 @@
       </footer>
     </div>
 
-    <script type="module" src="app.js?v=20261214-160"></script>
+    <script type="module" src="app.js?v=20261214-161"></script>
   </body>
 </html>
