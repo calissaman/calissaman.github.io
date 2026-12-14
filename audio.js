@@ -63,6 +63,11 @@ export const DEFAULT_PLAYLIST = Object.freeze([
     artist: "ALYPH",
     src: "./assets/audio/playlist/alyph-ingat.mp3?v=20260918-122",
   },
+  {
+    title: "Leave You (Never)",
+    artist: "FLO",
+    src: "./assets/audio/playlist/flo-leave-you-never.mp3",
+  },
 ]);
 
 export const PINK_DOOR_TRACK = Object.freeze({
@@ -81,12 +86,6 @@ export const MERLION_TRACK = Object.freeze({
   title: "Blue Night",
   artist: "Michael Learns To Rock",
   src: "./assets/audio/interactions/michael-learns-to-rock-blue-night.mp3?v=20261021-148",
-});
-
-export const BISTRO_TRACK = Object.freeze({
-  title: "MICHELIN CYPHER",
-  artist: "Epik High",
-  src: "./assets/audio/interactions/epik-high-michelin-cypher.mp3?v=20261116-154",
 });
 
 export const MONOGRAM_TRACK = Object.freeze({

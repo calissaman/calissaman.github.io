@@ -30,14 +30,13 @@ import {
 import { createYellowWindows } from "./yellow-windows.js?v=20261024-150";
 import { createFlowers } from "./scene-flowers.js?v=20260913-67";
 import {
-  BISTRO_TRACK,
   BLUE_MOON_TRACK,
   MERLION_TRACK,
   MONOGRAM_TRACK,
   MORNING_GLORY_TRACK,
   setupAudio,
   TAN_HUA_TRACK,
-} from "./audio.js?v=20261117-157";
+} from "./audio.js?v=20261214-160";
 import { setupTimeScroller } from "./time-scroller.js?v=20261026-152";
 import {
   createWindows,
@@ -66,7 +65,6 @@ import {
   NIGHT_TABLE_RECT,
   prepareTableImage,
   prepareDinnerSprite,
-  tableSettingAt,
 } from "./scene-table.js?v=20260915-84";
 
 import {
@@ -79,6 +77,8 @@ const TAN_HUA_BLOOMS = Object.freeze([
   { x: 701, y: 690, angle: -0.24 },
   { x: 744, y: 681, angle: 0.18 },
 ]);
+
+const BISTRO_TABLE_BOTTOM = 793;
 
 function loadImage(src, retries = src.includes("green-bookshop-") ? 2 : 0) {
   return new Promise((resolve, reject) => {
@@ -491,19 +491,15 @@ export async function createScene({ onThemeChange } = {}) {
     status.textContent = "Playing Ain't In LA by ADÉLA.";
   });
   stage.append(pinkDoorButton);
-  const bistroTableButton = document.createElement("button");
-  bistroTableButton.type = "button";
-  bistroTableButton.className = "scene-hotspot bistro-table-hotspot";
-  bistroTableButton.setAttribute(
+  const bistroTableLink = document.createElement("a");
+  bistroTableLink.href = "https://aiomakase.live/";
+  bistroTableLink.className = "scene-hotspot bistro-table-hotspot";
+  bistroTableLink.setAttribute(
     "aria-label",
-    "Play MICHELIN CYPHER by Epik High from the bistro table",
+    "Visit AI Omakase from the dining table",
   );
-  bistroTableButton.title = "Play MICHELIN CYPHER by Epik High";
-  bistroTableButton.addEventListener("click", () => {
-    audio?.playHiddenTrack(BISTRO_TRACK);
-    status.textContent = "Playing MICHELIN CYPHER by Epik High.";
-  });
-  stage.append(bistroTableButton);
+  bistroTableLink.title = "Visit AI Omakase";
+  stage.append(bistroTableLink);
   const monogramButton = document.querySelector(".footer-monogram");
   monogramButton?.addEventListener("click", () => {
     audio?.playHiddenTrack(MONOGRAM_TRACK);
@@ -625,13 +621,6 @@ export async function createScene({ onThemeChange } = {}) {
     mode.textContent = live
       ? `Live ${names[city].toLowerCase()}`
       : `Exploring ${formatMinutes(environmentTime)}`;
-    const tableSetting = tableSettingAt(environmentTime);
-    bistroTableButton.setAttribute(
-      "aria-label",
-      `Play MICHELIN CYPHER by Epik High from the bistro ${
-        tableSetting === "coffee" ? "coffee" : "cocktails and food"
-      }`,
-    );
     const paired = pairedClockMinutes(environmentTime, city);
     hero.querySelector("#sg-clock").textContent = formatMinutes(
       paired.singapore,
@@ -771,14 +760,14 @@ export async function createScene({ onThemeChange } = {}) {
       lightButtonRect({ rect: [792, 558, 90, 193] }, layout),
     );
     Object.assign(
-      bistroTableButton.style,
+      bistroTableLink.style,
       lightButtonRect(
         {
           rect: [
             NIGHT_TABLE_RECT.x,
             NIGHT_TABLE_RECT.y,
             NIGHT_TABLE_RECT.width,
-            NIGHT_TABLE_RECT.height,
+            BISTRO_TABLE_BOTTOM - NIGHT_TABLE_RECT.y,
           ],
         },
         layout,
@@ -813,7 +802,7 @@ export async function createScene({ onThemeChange } = {}) {
     };
   }
   stage.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !e.isPrimary || e.target.closest("button")) return;
+    if (e.button !== 0 || !e.isPrimary || e.target.closest("button, a")) return;
     down = { x: e.clientX, y: e.clientY, id: e.pointerId };
   });
   stage.addEventListener("pointercancel", (e) => {

@@ -1,5 +1,5 @@
 import { minutesInZone, nightAt } from "./scene-model.js?v=20261026-153";
-import { createScene } from "./scene.js?v=20261117-158";
+import { createScene } from "./scene.js?v=20261214-160";
 import { setupEvalTiles } from "./eval-tiles.js?v=20261211-25";
 
 const root = document.documentElement;

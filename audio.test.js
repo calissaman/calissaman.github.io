@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_PLAYLIST,
   DEFAULT_WATER_VOLUME,
-  BISTRO_TRACK,
   BLUE_MOON_TRACK,
   MERLION_TRACK,
   MONOGRAM_TRACK,
@@ -34,9 +33,13 @@ test("the built-in playlist keeps the requested song and artist order", () => {
       ["After Rain", "Aimer"],
       ["Adakah Kau Mendengar (Are You Listening)", "ALYPH"],
       ["Ingat (Remember)", "ALYPH"],
+      ["Leave You (Never)", "FLO"],
     ],
   );
-  assert.equal(new Set(DEFAULT_PLAYLIST.map(({ src }) => src)).size, 12);
+  assert.equal(
+    new Set(DEFAULT_PLAYLIST.map(({ src }) => src)).size,
+    DEFAULT_PLAYLIST.length,
+  );
 });
 
 test("the pink-door song stays outside the visible playlist", () => {
@@ -68,17 +71,6 @@ test("the Merlion song stays outside the visible playlist", () => {
   );
   assert.equal(
     DEFAULT_PLAYLIST.some(({ src }) => src === MERLION_TRACK.src),
-    false,
-  );
-});
-
-test("the bistro song stays outside the visible playlist", () => {
-  assert.deepEqual(
-    [BISTRO_TRACK.title, BISTRO_TRACK.artist],
-    ["MICHELIN CYPHER", "Epik High"],
-  );
-  assert.equal(
-    DEFAULT_PLAYLIST.some(({ src }) => src === BISTRO_TRACK.src),
     false,
   );
 });
