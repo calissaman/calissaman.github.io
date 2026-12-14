@@ -156,12 +156,15 @@ p {
   gap: 26px;
   font-size: 14px;
 }
-.main-nav a {
-  color: inherit;
+.main-nav a,
+.mobile-nav-links a {
   font-family: var(--sans);
   font-size: inherit;
   font-style: normal;
   font-weight: 500;
+}
+.main-nav a {
+  color: inherit;
   line-height: 1.7;
   padding: 10px 0;
   text-shadow: 0 1px 8px #001621;
@@ -748,7 +751,9 @@ p {
 .bio-heading h2 {
   font-size: 35px;
 }
-.statement p {
+.statement p,
+.evals-section .section-heading p:not(.kicker),
+.eval-summary p {
   font-size: 18px;
   max-width: 66ch;
 }
@@ -890,7 +895,6 @@ p {
 }
 .eval-summary p {
   color: var(--muted);
-  font-size: 15px;
 }
 .text-link {
   font-size: 13px;
@@ -1341,7 +1345,6 @@ p {
     font-size: 12px;
   }
   .section-heading p:not(.kicker),
-  .eval-summary p,
   .book-review p:not(.kicker) {
     font-size: 17px;
   }
