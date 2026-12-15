@@ -14,7 +14,7 @@ import {
 import {
   createRenderer,
   drawWaterFallback,
-} from "./scene-renderer.js?v=20261215-165";
+} from "./scene-renderer.js?v=20261216-167";
 import {
   createSceneLighting,
   lightButtonRect,
@@ -611,8 +611,8 @@ export function createScene({ onThemeChange } = {}) {
     // their source resolution on phones. The façades retain the 2x art.
     const hd = stage.closest(".hd-view");
     const dpr = hd
-      ? Math.max(1, Math.min(native, 2048 / nextWidth))
-      : native;
+      ? Math.max(1, Math.min(Math.max(native, 1.5), 3072 / nextWidth))
+      : Math.max(native, 1.25);
     if (!geometryChanged && requestedRatio === dpr) return;
     requestedRatio = dpr;
     down = null;

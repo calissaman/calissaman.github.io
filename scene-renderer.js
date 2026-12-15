@@ -55,7 +55,7 @@ precision highp float;
 precision mediump float;
 #endif
 varying vec2 uv;uniform sampler2D dayImage;uniform sampler2D nightImage;
-uniform vec2 size;uniform vec3 layout;uniform float clock;uniform float night;uniform float daylight;uniform float motion;uniform sampler2D waterField;uniform vec4 waterDomain;
+uniform float bufferScale;uniform vec2 size;uniform vec3 layout;uniform float clock;uniform float night;uniform float daylight;uniform float motion;uniform sampler2D waterField;uniform vec4 waterDomain;
 float mirror(float value){return 1.-abs(mod(value,2.)-1.);}
 vec2 reflectionPoint(vec2 p){
  float depth=p.y-${WATER_REFLECTION.blendStart / SCENE.height};
@@ -82,6 +82,15 @@ void main(){
  // Surface normals refract the photograph; the banks and buildings stay still.
  vec2 rippleOffset=waveSurface.xy*vec2(24.,10.)/layout.z/vec2(1536.,1024.)*surface;
  q+=rippleOffset;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+ // Tighten the bilinear filter only when magnifying the 1536 x 1024 artwork.
+ // Keep water gentler so subpixel waves remain smooth.
+ vec2 texels=vec2(1536.,1024.);
+ vec2 cell=q*texels-.5;
+ vec2 f=fract(cell);
+ float strength=smoothstep(1.,1.65,layout.z*bufferScale)*mix(.48,.18,surface);
+ q+=(smoothstep(vec2(0.),vec2(1.),f)-f)*strength/texels;
+#endif
  vec3 day=texture2D(dayImage,clamp(q,0.,1.)).rgb;
  vec3 dark=texture2D(nightImage,clamp(q,0.,1.)).rgb;
  vec3 color=mix(day,dark,night);
@@ -190,6 +199,7 @@ export function createRenderer(
   let fieldWidth = 0,
     fieldHeight = 0,
     fieldRevision = -1;
+  const bufferScale = gl.getUniformLocation(program, "bufferScale");
   const locations = Object.fromEntries(
     [
       "size",
@@ -224,6 +234,7 @@ export function createRenderer(
         streetState = streetLights;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform1f(bufferScale, canvas.width / width);
       gl.uniform2f(locations.size, width, height);
       gl.uniform3f(locations.layout, layout.x, layout.y, layout.scale);
       gl.uniform1f(locations.clock, time % (Math.PI * 200));
