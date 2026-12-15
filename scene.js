@@ -1,10 +1,4 @@
 import {
-  prepareFoliage,
-  drawFoliage,
-} from "./foliage-clarity.js?v=20260915-100";
-import { drawHydrangeas } from "./hydrangea.js?v=20260915-93";
-import { prepareStreetScene } from "./street-scene.js?v=20260914-72";
-import {
   nightAt,
   bloomAt,
   minutesInZone,
@@ -20,14 +14,13 @@ import {
 import {
   createRenderer,
   drawWaterFallback,
-} from "./scene-renderer.js?v=20260923-139";
+} from "./scene-renderer.js?v=20261215-165";
 import {
   createSceneLighting,
   lightButtonRect,
-  prepareLightPatches,
   SCENE_LIGHTS,
-} from "./scene-lighting.js?v=20261214-161";
-import { createYellowWindows } from "./yellow-windows.js?v=20261024-150";
+} from "./scene-lighting.js?v=20261215-165";
+import { createYellowWindows } from "./yellow-windows.js?v=20261215-165";
 import { createFlowers } from "./scene-flowers.js?v=20260913-67";
 import {
   BLUE_MOON_TRACK,
@@ -36,23 +29,17 @@ import {
   MORNING_GLORY_TRACK,
   setupAudio,
   TAN_HUA_TRACK,
-} from "./audio.js?v=20261214-160";
+} from "./audio.js?v=20261215-165";
 import { setupTimeScroller } from "./time-scroller.js?v=20261026-152";
 import {
   createWindows,
   prepareMerlionImage,
-} from "./scene-windows.js?v=20261021-148";
-import {
-  prepareFacadeScene,
-  prepareWhiteWindowGlass,
-} from "./scene-facade.js?v=20260923-140";
+} from "./scene-windows.js?v=20261215-165";
 import { createGardenVisitor } from "./garden-visitor.js?v=20260913-57";
-import { prepareBistroScene } from "./bistro-scene.js?v=20260914-77";
 import {
   createDaylightEffects,
   daylightAt,
 } from "./daylight-effects.js?v=20260916-106";
-import { createSceneDetails } from "./scene-details.js?v=20260919-134";
 import { createWaterSurface } from "./water-surface.js?v=20260912-29";
 import { createSceneResolution } from "./scene-resolution.js?v=20260913-40";
 import {
@@ -71,7 +58,6 @@ import {
   createTreeBlooms,
   TREE_HOTSPOTS,
 } from "./tree-blooms.js?v=20260919-128";
-import { prepareTreeScene } from "./tree-art.js?v=20260913-71";
 
 const TAN_HUA_BLOOMS = Object.freeze([
   { x: 701, y: 690, angle: -0.24 },
@@ -80,20 +66,38 @@ const TAN_HUA_BLOOMS = Object.freeze([
 
 const BISTRO_TABLE_BOTTOM = 793;
 
-function loadImage(src, retries = src.includes("green-bookshop-") ? 2 : 0) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => {
-      if (retries > 0) loadImage(src, retries - 1).then(resolve, reject);
-      else reject(new Error(`Could not load ${src}`));
-    };
-    if (src.includes("green-bookshop-")) img.fetchPriority = "high";
-    img.src = src;
+const SCENE_ART = "assets/scene/";
+
+function loadImage(file, priority = "auto") {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.fetchPriority = priority;
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = SCENE_ART + file;
   });
 }
 
-export async function createScene({ onThemeChange } = {}) {
+// Each light has one unlit patch, followed by its optional glow, in atlas order.
+function readLightAtlas(image) {
+  let y = 0;
+  function crop([, , width, height]) {
+    const patch = document.createElement("canvas");
+    patch.width = width;
+    patch.height = height;
+    patch.getContext("2d").drawImage(
+      image, 0, y, width, height, 0, 0, width, height,
+    );
+    y += height;
+    return patch;
+  }
+  return SCENE_LIGHTS.map(({ rect, glowRect }) => [
+    crop(rect),
+    glowRect ? crop(glowRect) : null,
+  ]);
+}
+
+export function createScene({ onThemeChange } = {}) {
   const hero = document.querySelector(".shophouse-hero");
   if (!hero) return null;
   const audio = setupAudio();
@@ -101,320 +105,195 @@ export async function createScene({ onThemeChange } = {}) {
     canvas = hero.querySelector(".scene-canvas"),
     objects = hero.querySelector(".scene-objects"),
     ctx = objects.getContext("2d");
-  let morningGlory = null;
-  loadImage("assets/scene/morning-glory.png?v=20260912-31").then(
-    (image) => {
-      morningGlory = image;
-    },
-    () => {},
-  );
-  const tableAssets = {
-    kopiCup: null,
-    nightTable: null,
-    dayTable: null,
-    unlitTable: null,
-  };
-  for (const [key, file] of [
-    ["kopiCup", "kopi-cup-low-view.png"],
-    ["dinner", "tiffin-cocktails.png"],
-  ]) {
-    loadImage(
-      `assets/scene/${file}?v=${key === "kopiCup" ? "20260913-66" : "20260913-55"}`,
-    ).then(
-      (image) => {
-        if (key === "kopiCup") tableAssets.kopiCup = prepareTableImage(image);
-        else {
-          tableAssets.dayTable = prepareDinnerSprite(image);
-          tableAssets.nightTable = prepareDinnerSprite(image, { night: true });
-          tableAssets.unlitTable = prepareDinnerSprite(image, { unlit: true });
-        }
-      },
-      () => {},
-    );
-  }
-  const images = await Promise.allSettled(
-    [
-      "day-v13.png",
-      "night-v13.png",
-      "trumpet-front-v3.png",
-      "trumpet-side-v4.png",
-      "bud.png",
-      "bloom.png",
-      "green-shutters-closed.jpg",
-      "otter-window.png",
-      "merlion-plush.png",
-      "bistro-day-patch.png",
-      "bistro-night-patch.png",
-      "white-exterior-day.png",
-      "white-exterior-night.png",
-      "wall-lamp-day-removed.png",
-      "wall-lamp-night-removed.png",
-      "panel-white-turquoise.png",
-      "panel-pink-rosette.png",
-      "panel-blue-turquoise-reference.png",
-      "canopy-day-v3.png",
-      "canopy-night-v3.png",
-      "angsana-flower.png",
-      "ceramics-gallery-interior-v2.png",
-      "bistro-room-omakase.webp",
-      "park-camellia-day.png",
-      "park-camellia-night.png",
-      "planter-day-clean.png",
-      "planter-night-clean.png",
-      "pillar-day-blue.png",
-      "pillar-night-blue.png",
-      "morning-glory-vine-day.png",
-      "morning-glory-vine-night.png",
-      "blue-shutter-day-matched.png",
-      "blue-shutter-night-matched.png",
-      "blue-window-trim-day.png",
-      "blue-window-trim-night.png",
-      "pink-window-trim-day.png",
-      "pink-window-trim-night.png",
-      "pink-vine-join-day.png",
-      "pink-vine-join-night.png",
-      "white-sill-night-clean.png",
-      "green-bookshop-day.png",
-      "green-bookshop-night.png",
-      "hydrangea-natural-day.png",
-      "hydrangea-natural-night.png",
-      "facades-crisp-day.png",
-      "facades-crisp-night.png",
-      "foliage-crisp-day.png",
-      "foliage-crisp-night.png",
-      "blue-border-cream-turquoise.png",
-      "green-roof-day-v3.png",
-      "green-roof-night-v3.png",
-      "floral-salon-interior.png",
-    ].map((name, index) =>
-      loadImage(
-        `assets/scene/${name}?v=${index === 51 ? "20261024-150" : index >= 49 ? "20260919-134" : index === 21 ? "20260919-126" : index === 23 || index === 24 ? "20260916-104" : index === 48 ? "20260915-101" : index >= 46 ? "20260915-100" : index >= 44 ? "20260915-94" : index >= 42 ? "20260915-93" : index >= 40 ? "20260916-108" : index === 22 ? "20260915-84" : index === 17 ? "20260915-82" : index === 11 || index === 12 || index === 15 || index === 39 ? "20260914-78" : index >= 35 || index === 16 ? "20260914-77" : index >= 31 || index === 17 ? "20260914-76" : index >= 29 ? "20260914-75" : index >= 27 ? "20260914-74" : index >= 25 ? "20260914-73" : index >= 23 ? "20260913-71" : index === 3 || index === 18 || index === 19 ? "20260913-67" : index >= 22 ? "20260913-66" : index >= 21 ? "20260913-64" : index >= 18 ? "20260913-63" : index >= 15 ? "20260913-62" : index < 2 ? "20260918-123" : index >= 13 ? "20260913-59" : index >= 11 ? "20260913-58" : index >= 9 ? "20260913-55" : "20260912-27"}`,
-      ),
-    ),
-  );
-  const foliage = images
-    .slice(46, 48)
-    .map((result) =>
-      prepareFoliage(result.status === "fulfilled" ? result.value : null),
-    );
-  const [
-    originalDay,
-    originalNight,
-    flowerFront,
-    flowerSide,
-    bud,
-    bloom,
-    closedShutters,
-    otter,
-    merlion,
-    bistroDayPatch,
-    bistroNightPatch,
-    facadeDayOriginal,
-    facadeNightOriginal,
-    wallLampDayPatch,
-    wallLampNightPatch,
-    panelGreen,
-    panelCream,
-    panelBlue,
-    canopyDay,
-    canopyNight,
-    angsanaFlower,
-    yellowInterior,
-    bistroRoom,
-    parkDay,
-    parkNight,
-    planterDay,
-    planterNight,
-    pillarDay,
-    pillarNight,
-    vineDay,
-    vineNight,
-    blueShutterDay,
-    blueShutterNight,
-    blueTrimDay,
-    blueTrimNight,
-    pinkTrimDay,
-    pinkTrimNight,
-    pinkVineJoinDay,
-    pinkVineJoinNight,
-    whiteSillNight,
-    bookshopDay,
-    bookshopNight,
-    hydrangeaDay,
-    hydrangeaNight,
-    clarityDay,
-    clarityNight,
-  ] = images.map((result) =>
-    result.status === "fulfilled" ? result.value : null,
-  );
-  const greenRoofDay =
-    images[49].status === "fulfilled" ? images[49].value : null;
-  const greenRoofNight =
-    images[50].status === "fulfilled" ? images[50].value : null;
-  const floralSalon =
-    images[51].status === "fulfilled" ? images[51].value : null;
-  const facadeDayPatch = prepareWhiteWindowGlass(
-    facadeDayOriginal,
-    bookshopDay || bookshopNight,
-  );
-  const facadeNightPatch = prepareWhiteWindowGlass(
-    facadeNightOriginal,
-    bookshopNight || bookshopDay,
-  );
-  const panels = { green: panelGreen, cream: panelCream, blue: panelBlue };
-  let day = originalDay,
-    night = originalNight;
-  if (day && night) {
-    [day, night] = await Promise.all([
-      prepareTreeScene(day, canopyDay, parkDay),
-      prepareTreeScene(night, canopyNight, parkNight),
-    ]);
-  }
-  if (day && night) {
-    try {
-      [day, night] = await Promise.all([
-        prepareFacadeScene(day, {
-          floral: facadeDayPatch,
-          clarity: clarityDay,
-          greenRoof: greenRoofDay,
-          wallLamp: wallLampDayPatch,
-          panels,
-          planter: planterDay,
-          blueShutter: blueShutterDay,
-          blueTrim: blueTrimDay,
-          pinkTrim: pinkTrimDay,
-        }),
-        prepareFacadeScene(night, {
-          floral: facadeNightPatch,
-          clarity: clarityNight,
-          greenRoof: greenRoofNight,
-          wallLamp: wallLampNightPatch,
-          panels,
-          planter: planterNight,
-          blueShutter: blueShutterNight,
-          blueTrim: blueTrimNight,
-          pinkTrim: pinkTrimNight,
-          whiteSill: whiteSillNight,
-          night: true,
-        }),
-      ]);
-    } catch (error) {
-      console.warn("Facade artwork could not load.", error);
-    }
-  }
-  if (day && night && bistroDayPatch && bistroNightPatch) {
-    try {
-      [day, night] = await Promise.all([
-        prepareBistroScene(day, bistroDayPatch, {
-          shared: bistroRoom,
-          pillar: pillarDay,
-          vine: vineDay,
-          pinkVineJoin: pinkVineJoinDay,
-        }),
-        prepareBistroScene(night, bistroNightPatch, {
-          shared: bistroRoom,
-          pillar: pillarNight,
-          vine: vineNight,
-          pinkVineJoin: pinkVineJoinNight,
-          night: true,
-        }),
-      ]);
-    } catch (error) {
-      console.warn("Bistro artwork patches could not load.", error);
-    }
-  }
-  let dayOn = day,
-    nightOn = night;
-  if (day && night) {
-    try {
-      const [dayPatch, nightPatch, nightRailings] = await Promise.all([
-        loadImage("assets/scene/street-day-patch.jpg?v=20260913-43"),
-        loadImage("assets/scene/street-night-patch.jpg?v=20260913-43"),
-        loadImage("assets/scene/street-night-no-railings.png?v=20260914-72"),
-      ]);
-      [day, night, dayOn, nightOn] = await Promise.all([
-        prepareStreetScene(day, dayPatch, { lit: false, night: false }),
-        prepareStreetScene(night, nightPatch, {
-          lit: false,
-          night: true,
-          railings: nightRailings,
-        }),
-        prepareStreetScene(day, dayPatch, { lit: true, night: false }),
-        prepareStreetScene(night, nightPatch, {
-          lit: true,
-          night: true,
-          railings: nightRailings,
-        }),
-      ]);
-    } catch (error) {
-      console.warn("Street artwork patches could not load.", error);
-      day = night = null;
-    }
-  }
-  const flower = flowerFront || flowerSide;
-  const sprites = [
-    {
-      image: flowerFront,
-      view: "front",
-      crop: [16, 16, 480, 480],
-      origin: [232 / 480, 300 / 480],
-      edges: [-2.16, -0.78, 0.2, 1.58, 2.95, Math.PI * 2 - 2.16],
-    },
-    {
-      image: flowerSide,
-      view: "side",
-      crop: [0, 0, 512, 512],
-      origin: [0.57, 0.5],
-      edges: [-2.7, -1.1, 0.2, 1.3, 2.9, Math.PI * 2 - 2.7],
-    },
-  ].filter((sprite) => sprite.image);
   const fallback = hero.querySelector(".scene-fallback");
-  if (!day || !night) {
-    const message =
-      "Scene images could not load. Sound, music, and the rest of the site are available.";
-    hero
-      .querySelectorAll(
-        ".scene-hotspot,.clock-toggle,.time-panel button,.time-panel input",
-      )
-      .forEach((button) => {
-        button.disabled = true;
-        button.title =
-          "This control is unavailable because scene images could not load.";
-        button.setAttribute("aria-label", button.title);
-        button.removeAttribute("aria-pressed");
-      });
-    hero.querySelector(".clock-value").textContent = "Unavailable";
-    hero.querySelector(".clock-hint").textContent =
-      "Scene images could not load";
-    const notice = document.createElement("p");
-    notice.className = "scene-notice";
-    notice.setAttribute("role", "status");
-    notice.textContent = message;
-    hero.append(notice);
-    return null;
-  }
-  let renderer;
-  try {
-    renderer = createRenderer(canvas, day, night, { dayOn, nightOn });
-  } catch (error) {
-    console.warn("Using static scene fallback.", error);
-  }
-  const nightFallback = day.cloneNode();
-  nightFallback.src = night.src;
+  const nightFallback = document.createElement("img");
   nightFallback.className = "scene-fallback";
   nightFallback.alt = "";
-  nightFallback.setAttribute("aria-hidden", "true");
+  nightFallback.style.opacity = "0";
   stage.insertBefore(nightFallback, canvas);
-  let greenBud = null;
-  if (bud) {
-    greenBud = document.createElement("canvas");
-    greenBud.width = bud.width;
-    greenBud.height = bud.height;
-    const budContext = greenBud.getContext("2d");
-    budContext.drawImage(bud, 0, 0);
-    budContext.globalCompositeOperation = "source-atop";
-    budContext.fillStyle = "rgba(91,119,39,.68)";
-    budContext.fillRect(0, 0, bud.width, bud.height);
+
+  const streets = [null, null];
+  const foliage = [null, null];
+  const atlases = [null, null];
+  const lightPatches = new Map();
+  const requestedTones = new Set();
+  const facades = Array.from({ length: 2 }, () => {
+    const image = document.createElement("img");
+    image.className = "scene-details";
+    image.alt = "";
+    image.hidden = true;
+    stage.append(image);
+    return image;
+  });
+  let renderer = null;
+  let triedRenderer = false;
+  let seenStreet = false;
+  let bloom = null,
+    greenBud = null,
+    morningGlory = null,
+    angsanaFlower = null;
+  let flowers = null;
+  const tableAssets = {};
+  const enabledBlooms = { trumpet: false, angsana: false };
+  const windowLoads = new Set();
+
+  function loadWindowImage(key) {
+    if (windowLoads.has(key)) return;
+    const files = {
+      gallery: "ceramics-gallery-interior-v2.webp",
+      ground: "floral-salon-interior.webp",
+      shutters: "green-shutters-closed.jpg",
+      otter: "otter-window.webp",
+      merlion: "merlion-plush.webp",
+    };
+    windowLoads.add(key);
+    loadImage(files[key], "high").then((image) => {
+      if (!image) {
+        windowLoads.delete(key);
+        status.textContent = "This window's artwork could not load. Try opening it again.";
+        return;
+      }
+      if (key === "gallery" || key === "ground") {
+        yellowWindows.setInterior(key, image);
+      } else {
+        const sprite = key === "merlion" ? prepareMerlionImage(image) : image;
+        windows.setImage(key, sprite);
+      }
+    });
+  }
+
+  async function loadTone(index) {
+    if (requestedTones.has(index)) return;
+    requestedTones.add(index);
+    const tone = index ? "night" : "day";
+    let base = await loadImage(`street-${tone}-lit.webp`, "high");
+    if (!base) {
+      base = await loadImage(`${tone}-v13.png?v=20260918-123`);
+    }
+    if (!base) {
+      if (!seenStreet) loadTone(1 - index);
+      return;
+    }
+    streets[index] = base;
+    const day = streets[0] || base;
+    const night = streets[1] || base;
+    fallback.src = day.src;
+    nightFallback.src = night.src;
+    yellowWindows.setStreetImages(day, night);
+    renderer?.setStreetImages(day, night);
+    if (!seenStreet) {
+      seenStreet = true;
+      // Start the renderer after the shutter controls and the scene are in place.
+      requestAnimationFrame(() => {
+        initializeRenderer();
+        draw();
+        startSceneSprites();
+      });
+    }
+    const facade = facades[index];
+    facade.onload = () => {
+      facade.hidden = false;
+    };
+    facade.src = SCENE_ART + `facade-detail-${tone}.webp`;
+    loadImage(`street-foliage-${tone}.webp`).then((image) => {
+      foliage[index] = image;
+    });
+    const atlas = await loadImage(`street-lights-${tone}.png`);
+    if (atlas) {
+      atlases[index] = readLightAtlas(atlas);
+      const dayAtlas = atlases[0] || atlases[1];
+      const nightAtlas = atlases[1] || atlases[0];
+      SCENE_LIGHTS.forEach((light, i) => {
+        lightPatches.set(light.id, [
+          dayAtlas[i][0], nightAtlas[i][0], dayAtlas[i][1], nightAtlas[i][1],
+        ]);
+      });
+    }
+  }
+
+  function initializeRenderer() {
+    if (triedRenderer || !seenStreet) return;
+    triedRenderer = true;
+    try {
+      renderer = createRenderer(
+        canvas,
+        streets[0] || streets[1],
+        streets[1] || streets[0],
+      );
+    } catch (error) {
+      console.warn("Using static scene fallback.", error);
+    }
+    canvas.classList.toggle("is-ready", Boolean(renderer));
+  }
+  function startSceneSprites() {
+    loadImage("blonde-raccoon-cream.webp").then((image) => {
+      gardenVisitor.setImage(image);
+    });
+    loadImage("morning-glory.webp").then((image) => {
+      morningGlory = image;
+    });
+    loadImage("bloom.webp").then((image) => {
+      bloom = image;
+    });
+    loadImage("bud.webp").then((bud) => {
+      if (!bud) return;
+      greenBud = document.createElement("canvas");
+      greenBud.width = bud.width;
+      greenBud.height = bud.height;
+      const paint = greenBud.getContext("2d");
+      paint.drawImage(bud, 0, 0);
+      paint.globalCompositeOperation = "source-atop";
+      paint.fillStyle = "rgba(91,119,39,.68)";
+      paint.fillRect(0, 0, bud.width, bud.height);
+    });
+    loadImage("kopi-cup-low-view.webp").then((image) => {
+      if (image) tableAssets.kopiCup = prepareTableImage(image);
+    });
+    loadImage("tiffin-cocktails.webp").then((image) => {
+      if (!image) return;
+      tableAssets.dayTable = prepareDinnerSprite(image);
+      tableAssets.nightTable = prepareDinnerSprite(image, { night: true });
+      tableAssets.unlitTable = prepareDinnerSprite(image, { unlit: true });
+    });
+    loadImage("angsana-flower.webp").then((image) => {
+      angsanaFlower = image;
+      enableTree("angsana", Boolean(image));
+    });
+    Promise.all([
+      loadImage("trumpet-front-v3.webp"),
+      loadImage("trumpet-side-v4.webp"),
+    ]).then(([front, side]) => {
+      const sprites = [
+        {
+          image: front,
+          view: "front",
+          crop: [16, 16, 480, 480],
+          origin: [232 / 480, 300 / 480],
+          edges: [-2.16, -0.78, 0.2, 1.58, 2.95, Math.PI * 2 - 2.16],
+        },
+        {
+          image: side,
+          view: "side",
+          crop: [0, 0, 512, 512],
+          origin: [0.57, 0.5],
+          edges: [-2.7, -1.1, 0.2, 1.3, 2.9, Math.PI * 2 - 2.7],
+        },
+      ].filter((sprite) => sprite.image);
+      if (sprites.length) {
+        flowers = createFlowers({
+          stage,
+          sim,
+          sprites,
+          sourcePoint,
+          getLayout: () => layout,
+          isReduced: () => reduced,
+          announce(message) {
+            status.textContent = message;
+          },
+        });
+      }
+      enableTree("trumpet", Boolean(flowers));
+    });
   }
   const sim = createSimulation();
   const waterSurface = createWaterSurface();
@@ -450,30 +329,6 @@ export async function createScene({ onThemeChange } = {}) {
     range = hero.querySelector("#environment-time"),
     mode = hero.querySelector(".time-mode"),
     status = hero.querySelector(".scene-status");
-  const details = createSceneDetails({
-    stage,
-    day: dayOn,
-    night: nightOn,
-    bistro: bistroRoom,
-    pillars: [pillarDay, pillarNight],
-    vines: [vineDay, vineNight],
-    blueShutters: [blueShutterDay, blueShutterNight],
-    blueTrim: [blueTrimDay, blueTrimNight],
-    pinkTrim: [pinkTrimDay, pinkTrimNight],
-    panels: { green: panelGreen, cream: panelCream, blue: panelBlue },
-    whiteFacades: [facadeDayPatch, facadeNightPatch],
-    clarity: [clarityDay, clarityNight],
-    greenRoofs: [greenRoofDay, greenRoofNight],
-    blueBorder: images[48].status === "fulfilled" ? images[48].value : null,
-    whiteSill: whiteSillNight,
-    pinkVineJoins: [pinkVineJoinDay, pinkVineJoinNight],
-  });
-  const lightPatches = prepareLightPatches({
-    day: dayOn,
-    night: nightOn,
-    dayOff: day,
-    nightOff: night,
-  });
   const lighting = createSceneLighting({
     stage,
     patches: lightPatches,
@@ -552,10 +407,7 @@ export async function createScene({ onThemeChange } = {}) {
   lighting.step(1);
   const yellowWindows = createYellowWindows({
     stage,
-    day: dayOn,
-    night: nightOn,
-    interior: yellowInterior,
-    groundInterior: floralSalon,
+    loadInterior: loadWindowImage,
     lightPatches,
     lights: SCENE_LIGHTS,
     getLightAmount: (id) => lighting.amountFor(id),
@@ -565,9 +417,7 @@ export async function createScene({ onThemeChange } = {}) {
   });
   const windows = createWindows({
     stage,
-    closedShutters,
-    otter,
-    merlion: merlion ? prepareMerlionImage(merlion) : null,
+    loadImage: loadWindowImage,
     announce(message) {
       status.textContent = message;
     },
@@ -582,13 +432,6 @@ export async function createScene({ onThemeChange } = {}) {
       status.textContent = message;
     },
   });
-  loadImage("assets/scene/blonde-raccoon-cream.png?v=20260913-57").then(
-    (image) => {
-      gardenVisitor.setImage(image);
-      draw();
-    },
-    () => {},
-  );
   const timeScroller = setupTimeScroller({
     panel: timePanel,
     onTimeChange(minutes) {
@@ -603,20 +446,11 @@ export async function createScene({ onThemeChange } = {}) {
     local: "Local time",
   };
   const musicMenu = hero.querySelector(".music-menu");
-  const musicSummary = musicMenu.querySelector("summary");
-  musicMenu.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      musicMenu.open = false;
-      musicSummary.focus();
-    }
-  });
-  musicMenu.querySelector(".music-close")?.addEventListener("click", () => {
-    musicMenu.open = false;
-    musicSummary.focus();
-  });
   function syncTime() {
     if (live) environmentTime = minutesInZone(new Date(), city);
     targetNight = nightAt(environmentTime);
+    if (targetNight < 1) loadTone(0);
+    if (targetNight > 0) loadTone(1);
     targetDaylight = daylightAt(environmentTime);
     targetBloom = bloomAt(environmentTime);
     targetMorningGlory = morningGloryAt(environmentTime);
@@ -735,7 +569,14 @@ export async function createScene({ onThemeChange } = {}) {
       "--scene-art-bottom",
       `${layout.y + 1024 * layout.scale}px`,
     );
-    details.resize(layout, window.devicePixelRatio || 1);
+    for (const facade of facades) {
+      Object.assign(facade.style, {
+        left: `${layout.x + 410 * layout.scale}px`,
+        top: `${layout.y}px`,
+        width: `${860 * layout.scale}px`,
+        height: `${832 * layout.scale}px`,
+      });
+    }
     if (geometryChanged) {
       waterSurface.resize({ width, height, layout });
       daylightEffects.resize({ width, height, layout });
@@ -844,19 +685,15 @@ export async function createScene({ onThemeChange } = {}) {
       status.textContent = "Ripples spread across the water.";
     }
   });
-  const flowers = createFlowers({
-    stage,
-    sim,
-    sprites,
-    sourcePoint,
-    getLayout: () => layout,
-    isReduced: () => reduced,
-    announce: (message) => {
-      status.textContent = message;
-    },
-  });
+  function enableTree(kind, available) {
+    enabledBlooms[kind] = available;
+    const { selector } = TREE_HOTSPOTS.find((tree) => tree.kind === kind);
+    const button = hero.querySelector(selector);
+    button.disabled = !available;
+    if (!available) button.title = `The ${kind} flower artwork could not load.`;
+  }
   const treeBlooms = createTreeBlooms(sim, {
-    enabled: { trumpet: Boolean(flower), angsana: Boolean(angsanaFlower) },
+    enabled: enabledBlooms,
     getBounds: () => ({
       left: -layout.x / layout.scale,
       right: (width - layout.x) / layout.scale,
@@ -866,12 +703,7 @@ export async function createScene({ onThemeChange } = {}) {
     const button = hero.querySelector(selector);
     const name = kind === "trumpet" ? "trumpet" : "angsana";
     button.dataset.remaining = String(treeBlooms.remaining(kind));
-    if (!(kind === "trumpet" ? flower : angsanaFlower)) {
-      button.disabled = true;
-      button.title = `${name} flower image could not load.`;
-      button.setAttribute("aria-label", button.title);
-      continue;
-    }
+    button.disabled = true;
     button.addEventListener("click", () => {
       const result = treeBlooms.release(kind, { reduced });
       button.dataset.remaining = String(result.remaining);
@@ -895,8 +727,8 @@ export async function createScene({ onThemeChange } = {}) {
       ripples: sim.ripples,
       rippleCursor: sim.rippleCursor,
     });
-    const streetDay = dayOn;
-    const streetNight = nightOn;
+    const streetDay = streets[0] || streets[1];
+    const streetNight = streets[1] || streets[0];
     stage.dataset.streetLights = lighting.streetLights ? "on" : "off";
     if (renderer)
       renderer.render({
@@ -907,21 +739,17 @@ export async function createScene({ onThemeChange } = {}) {
         night: displayNight,
         daylight: displayDaylight,
         reduced,
-        streetLights: true,
         waterField: waterSurface.frame,
       });
     if (!renderer) {
-      if (fallback.src !== streetDay.src) fallback.src = streetDay.src;
-      if (nightFallback.src !== streetNight.src)
-        nightFallback.src = streetNight.src;
-      nightFallback.style.opacity = String(displayNight);
+      nightFallback.style.opacity = String(streetNight ? displayNight : 0);
       stage.style.background = `rgb(${Math.round(79 - displayNight * 75)},${Math.round(163 - displayNight * 140)},${Math.round(212 - displayNight * 164)})`;
     }
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     ctx.translate(layout.x, layout.y);
     ctx.scale(layout.scale, layout.scale);
-    if (!renderer)
+    if (!renderer && streetDay)
       drawWaterFallback(ctx, {
         day: streetDay,
         nightImage: streetNight,
@@ -934,8 +762,15 @@ export async function createScene({ onThemeChange } = {}) {
         reduced,
         waterField: waterSurface.frame,
       });
-    details.draw(displayNight);
-    drawFoliage(ctx, foliage, displayNight);
+    const facadeOpacity = String(facades[0].hidden ? 1 : displayNight);
+    if (facades[1].style.opacity !== facadeOpacity)
+      facades[1].style.opacity = facadeOpacity;
+    for (const [index, image] of foliage.entries()) {
+      if (!image) continue;
+      ctx.globalAlpha = index && foliage[0] ? displayNight : 1;
+      if (ctx.globalAlpha) ctx.drawImage(image, 0, 0, 1536, 1024);
+    }
+    ctx.globalAlpha = 1;
     daylightEffects.draw(ctx, {
       time: sim.time,
       night: displayNight,
@@ -953,10 +788,9 @@ export async function createScene({ onThemeChange } = {}) {
       time: sim.time,
       reduced,
     });
-    drawHydrangeas(ctx, [hydrangeaDay, hydrangeaNight], displayNight);
     gardenVisitor.draw(ctx, displayNight);
     drawMorningGlory(ctx, morningGlory, displayMorningGlory, displayNight);
-    flowers.draw(ctx, displayNight);
+    flowers?.draw(ctx, displayNight);
     treeBlooms.draw(ctx, angsanaFlower, displayNight);
     for (const { x, y, angle } of TAN_HUA_BLOOMS) {
       ctx.save();
@@ -1025,7 +859,7 @@ export async function createScene({ onThemeChange } = {}) {
     cancelAnimationFrame(frame);
     frame = 0;
     last = 0;
-    flowers.cancel();
+    flowers?.cancel();
   }
   document.addEventListener("visibilitychange", () =>
     document.hidden ? pause() : resume(),
@@ -1051,13 +885,8 @@ export async function createScene({ onThemeChange } = {}) {
       "Using image mode. Lights, windows, flowers and time remain interactive.";
   });
   canvas.addEventListener("webglcontextrestored", () => {
-    try {
-      renderer = createRenderer(canvas, day, night, { dayOn, nightOn });
-    } catch (error) {
-      renderer = null;
-      console.warn(error);
-    }
-    canvas.classList.toggle("is-ready", Boolean(renderer));
+    triedRenderer = false;
+    initializeRenderer();
     if (renderer)
       status.textContent = "Interactive lighting controls are available again.";
     resume();

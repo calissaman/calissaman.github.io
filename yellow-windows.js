@@ -265,6 +265,7 @@ export function createYellowWindows({
   night,
   interior,
   groundInterior = interior,
+  loadInterior,
   lightPatches,
   lights,
   getLightAmount,
@@ -282,7 +283,7 @@ export function createYellowWindows({
       `Open the ${definition.name} window of the yellow shophouse`,
     );
     button.title = "Open or close this window";
-    button.disabled = !(day && night);
+    button.disabled = !(day && night) && !loadInterior;
     stage.append(button);
     const state = { ...definition, button, open: false, amount: 0 };
     const x = Math.floor(Math.min(...state.quad.map((p) => p[0]))),
@@ -293,38 +294,13 @@ export function createYellowWindows({
     state.texture = createCanvas();
     state.texture.width = width;
     state.texture.height = height;
-    if (state.foregroundY && day && night) {
-      const makeLayer = (image) => {
-        const c = createCanvas();
-        c.width = width;
-        c.height = height;
-        const p = c.getContext("2d");
-        p.drawImage(image, -x, -y);
-        return {
-          canvas: c,
-          ctx: p,
-          pixels: p.getImageData(0, 0, width, height),
-        };
-      };
-      const layers = [makeLayer(day), makeLayer(night)];
-      const mask = layers[0].pixels.data;
-      for (let py = 0; py < height; py++)
-        for (let px = 0; px < width; px++) {
-          const i = (py * width + px) * 4,
-            [r, g, b] = mask.slice(i, i + 3);
-          const leaf = r < 175 && g > r * 0.9 && g > b * 1.2;
-          const bud =
-            Math.hypot((px + x - 726) / 4, (py + y - 657) / 11) < 1 &&
-            r > g * 1.2 &&
-            b > g * 0.9;
-          const alpha = py + y >= state.foregroundY && (leaf || bud) ? 255 : 0;
-          for (const layer of layers) layer.pixels.data[i + 3] = alpha;
-        }
-      layers.forEach((layer) => layer.ctx.putImageData(layer.pixels, 0, 0));
-      state.foreground = layers.map((layer) => layer.canvas);
-    }
+    const roomKind = state.id === "ground" ? "ground" : "gallery";
+    const prepareRoom = () => loadInterior?.(roomKind);
+    button.addEventListener("pointerenter", prepareRoom);
+    button.addEventListener("focus", prepareRoom);
     button.addEventListener("click", () => {
       state.open = !state.open;
+      if (state.open) prepareRoom();
       button.setAttribute("aria-pressed", String(state.open));
       button.setAttribute(
         "aria-label",
@@ -336,7 +312,50 @@ export function createYellowWindows({
     });
     return state;
   });
+  function refreshForeground(state) {
+    if (!state.foregroundY || !day || !night) return;
+    const [x, y] = state.origin;
+    const { width, height } = state.texture;
+    const makeLayer = (image) => {
+      const c = createCanvas();
+      c.width = width;
+      c.height = height;
+      const p = c.getContext("2d");
+      p.drawImage(image, -x, -y);
+      return {
+        canvas: c,
+        ctx: p,
+        pixels: p.getImageData(0, 0, width, height),
+      };
+    };
+    const layers = [makeLayer(day), makeLayer(night)];
+    const mask = layers[0].pixels.data;
+    for (let py = 0; py < height; py++)
+      for (let px = 0; px < width; px++) {
+        const i = (py * width + px) * 4,
+          [r, g, b] = mask.slice(i, i + 3);
+        const leaf = r < 175 && g > r * 0.9 && g > b * 1.2;
+        const bud =
+          Math.hypot((px + x - 726) / 4, (py + y - 657) / 11) < 1 &&
+          r > g * 1.2 &&
+          b > g * 0.9;
+        const alpha = py + y >= state.foregroundY && (leaf || bud) ? 255 : 0;
+        for (const layer of layers) layer.pixels.data[i + 3] = alpha;
+      }
+    layers.forEach((layer) => layer.ctx.putImageData(layer.pixels, 0, 0));
+    state.foreground = layers.map((layer) => layer.canvas);
+  }
+  windows.forEach(refreshForeground);
   return {
+    setStreetImages(dayImage, nightImage) {
+      day = dayImage;
+      night = nightImage;
+      windows.forEach(refreshForeground);
+    },
+    setInterior(kind, image) {
+      if (kind === "ground") groundInterior = image;
+      else interior = image;
+    },
     resize(layout) {
       windows.forEach((w) =>
         Object.assign(w.button.style, yellowWindowButtonRect(w, layout)),
@@ -363,10 +382,12 @@ export function createYellowWindows({
         const patches = lightPatches.get(w.light),
           definition = lights.find((l) => l.id === w.light);
         const [lx, ly] = definition.rect;
-        paint.globalAlpha = (1 - light) * (1 - nightAmount);
-        paint.drawImage(patches[0], lx - x, ly - y);
-        paint.globalAlpha = (1 - light) * nightAmount;
-        paint.drawImage(patches[1], lx - x, ly - y);
+        if (patches) {
+          paint.globalAlpha = (1 - light) * (1 - nightAmount);
+          paint.drawImage(patches[0], lx - x, ly - y);
+          paint.globalAlpha = (1 - light) * nightAmount;
+          paint.drawImage(patches[1], lx - x, ly - y);
+        }
         ctx.save();
         trace(ctx, w.quad);
         ctx.clip();

@@ -8,8 +8,21 @@
       name="description"
       content="Calissa Man. Model behaviour, multimodal safety evaluations, and taste. Between Singapore and San Francisco."
     />
-    <link rel="preload" as="image" fetchpriority="high" href="assets/scene/green-bookshop-day.png?v=20260916-108" />
-    <link rel="preload" as="image" fetchpriority="high" href="assets/scene/green-bookshop-night.png?v=20260916-108" />
+    <script>
+      // The opening view and the interactive street share a single image request.
+      const singaporeNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+      const singaporeMinutes = singaporeNow.getUTCHours() * 60 + singaporeNow.getUTCMinutes();
+      const streetTone = singaporeMinutes < 390 || singaporeMinutes >= 1163 ? "night" : "day";
+      const streetPreload = document.createElement("link");
+      streetPreload.id = "initial-street";
+      streetPreload.rel = "preload";
+      streetPreload.as = "image";
+      streetPreload.fetchPriority = "high";
+      streetPreload.href = `assets/scene/street-${streetTone}-lit.webp`;
+      document.head.append(streetPreload);
+    </script>
+    <link rel="modulepreload" href="app.js?v=20261215-165" />
+    <link rel="modulepreload" href="scene.js?v=20261215-165" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -20,14 +33,9 @@
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
     />
-    <link rel="stylesheet" href="styles.css?v=20261215-164" />
+    <link rel="stylesheet" href="styles.css?v=20261215-165" />
     <link rel="stylesheet" href="time-scroller.css?v=20261026-152" />
     <link rel="icon" type="image/png" href="assets/site-monogram.png" />
-    <link
-      rel="preload"
-      as="image"
-      href="assets/scene/street-day-patch.jpg?v=20260913-43"
-    />
   </head>
   <body>
     <a class="skip-link" href="#introduction">Skip to introduction</a>
@@ -110,12 +118,17 @@
           <div class="scene-stage">
             <img
               class="scene-fallback"
-              src="assets/scene/scene-preview-day-2x.webp?v=20260919-134"
-              width="3072"
-              height="2048"
+              width="1536"
+              height="1024"
               alt="Three ornate Peranakan shophouses beside reflective rainwater, with a skyscraper and two HDB blocks in the distance."
               fetchpriority="high"
             />
+            <script>
+              document.querySelector(".scene-fallback").src = document.querySelector("#initial-street").href;
+            </script>
+            <noscript>
+              <img class="scene-fallback" src="assets/scene/street-day-lit.webp" width="1536" height="1024" alt="Peranakan shophouses beside the water in Singapore." />
+            </noscript>
             <canvas class="scene-canvas" aria-hidden="true"></canvas>
             <canvas class="scene-objects" aria-hidden="true"></canvas>
             <button
@@ -219,9 +232,6 @@
               const minutes = hour * 60 + minute;
               const label = `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`;
               document.querySelector(".clock-value").textContent = label;
-              const night = minutes < 390 || minutes >= 1170;
-              const fallback = document.querySelector(".scene-fallback");
-              fallback.src = `assets/scene/scene-preview-${night ? "night" : "day"}-2x.webp?v=20260919-134`;
               const range = document.querySelector("#environment-time");
               range.value = String(minutes);
               range.setAttribute("aria-valuetext", label);
@@ -242,33 +252,10 @@
                 >
                   <span aria-hidden="true">×</span>
                 </button>
-                <label class="volume-label" for="water-volume"
-                  >Rippling water</label
-                >
-                <input
-                  type="range"
-                  id="water-volume"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  value="0.1"
-                />
-                <p class="audio-hint">
-                  Mix flowing water with your music.
-                </p>
-                <label class="music-upload"
-                  >Choose your music<input
-                    type="file"
-                    id="music-files"
-                    accept="audio/*"
-                    multiple
-                /></label>
                 <div class="track-name" role="status" aria-live="polite">
                   <span class="track-title">Natural</span>
                   <span class="track-artist">Valley</span>
                 </div>
-                <p class="playlist-heading">Playlist</p>
-                <ol class="playlist-list" aria-label="Music playlist"></ol>
                 <div class="music-controls">
                   <button
                     type="button"
@@ -304,16 +291,21 @@
                     <i class="fa-solid fa-repeat" aria-hidden="true"></i>
                   </button>
                 </div>
-                <label class="volume-label" for="music-volume"
-                  >Music volume</label
-                ><input
-                  type="range"
-                  id="music-volume"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value="0.35"
-                />
+                <div class="volume-controls">
+                  <label class="volume-label" for="music-volume">Music volume
+                    <input type="range" id="music-volume" min="0" max="1" step="0.05" value="0.35" />
+                  </label>
+                  <label class="volume-label" for="water-volume">Rippling water
+                    <input type="range" id="water-volume" min="0" max="1" step="0.01" value="0.1" />
+                  </label>
+                </div>
+                <details class="music-library">
+                  <summary>Playlist <span class="playlist-count"></span></summary>
+                  <label class="music-upload">Choose your music
+                    <input type="file" id="music-files" accept="audio/*" multiple />
+                  </label>
+                  <ol class="playlist-list" aria-label="Music playlist"></ol>
+                </details>
               </div>
             </details>
           </div>
@@ -913,6 +905,6 @@
       </footer>
     </div>
 
-    <script type="module" src="app.js?v=20261214-161"></script>
+    <script type="module" src="app.js?v=20261215-165"></script>
   </body>
 </html>

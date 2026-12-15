@@ -157,6 +157,13 @@ export function createRenderer(
   const unlitImages = [day, night];
   const sceneTextures = [];
   let streetState = false;
+  function uploadSceneImages(images) {
+    images.forEach((image, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, sceneTextures[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+    });
+  }
   [day, night].forEach((img, i) => {
     gl.activeTexture(gl.TEXTURE0 + i);
     const t = gl.createTexture();
@@ -195,6 +202,11 @@ export function createRenderer(
     ].map((k) => [k, gl.getUniformLocation(program, k)]),
   );
   return {
+    setStreetImages(nextDay, nextNight) {
+      dayOn = unlitImages[0] = nextDay;
+      nightOn = unlitImages[1] = nextNight;
+      uploadSceneImages(unlitImages);
+    },
     render({
       width,
       height,
@@ -208,18 +220,7 @@ export function createRenderer(
     }) {
       if (streetLights !== streetState) {
         const images = streetLights ? [dayOn, nightOn] : unlitImages;
-        images.forEach((image, i) => {
-          gl.activeTexture(gl.TEXTURE0 + i);
-          gl.bindTexture(gl.TEXTURE_2D, sceneTextures[i]);
-          gl.texImage2D(
-            gl.TEXTURE_2D,
-            0,
-            gl.RGB,
-            gl.RGB,
-            gl.UNSIGNED_BYTE,
-            image,
-          );
-        });
+        uploadSceneImages(images);
         streetState = streetLights;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);

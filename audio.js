@@ -135,6 +135,7 @@ export function setupAudio() {
   const trackTitle = document.querySelector(".track-title");
   const trackArtist = document.querySelector(".track-artist");
   const playlistList = document.querySelector(".playlist-list");
+  const playlistCount = document.querySelector(".playlist-count");
   const previousButton = document.querySelector(".track-previous");
   const playButton = document.querySelector(".track-play");
   const nextButton = document.querySelector(".track-next");
@@ -142,6 +143,21 @@ export function setupAudio() {
   const replayButton = document.querySelector(".track-replay");
   const volumeInput = document.querySelector("#music-volume");
   const waterVolumeInput = document.querySelector("#water-volume");
+  const musicMenu = document.querySelector(".music-menu");
+  if (musicMenu) {
+    const library = musicMenu.querySelector(".music-library");
+    const closeMenu = () => {
+      musicMenu.open = false;
+      musicMenu.querySelector("summary").focus();
+    };
+    musicMenu.querySelector(".music-close")?.addEventListener("click", closeMenu);
+    musicMenu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && musicMenu.open) closeMenu();
+    });
+    musicMenu.addEventListener("toggle", () => {
+      if (!musicMenu.open && library) library.open = false;
+    });
+  }
   let waterVolume = Number(waterVolumeInput?.value ?? DEFAULT_WATER_VOLUME);
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   let ambientContext = null;
@@ -314,6 +330,8 @@ export function setupAudio() {
   }
 
   function renderPlaylist() {
+    if (playlistCount)
+      playlistCount.textContent = `${playlist.length} ${playlist.length === 1 ? "track" : "tracks"}`;
     if (!playlistList) return;
     playlistList.replaceChildren();
     playlist.forEach((track, index) => {

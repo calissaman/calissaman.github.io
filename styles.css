@@ -247,6 +247,8 @@ p {
 }
 .scene-details {
   position: absolute;
+  max-width: none;
+  border-radius: 0;
   pointer-events: none;
   z-index: 1;
   filter: url("#scene-detail-sharpen");
@@ -502,16 +504,16 @@ p {
   padding: 10px 0;
   font-weight: 500;
 }
-.music-menu summary {
+.music-menu > summary {
   cursor: pointer;
   list-style: none;
   padding: 10px 0;
   font-weight: 500;
 }
-.music-menu summary::after {
+.music-menu > summary::after {
   content: " +";
 }
-.music-menu[open] summary::after {
+.music-menu[open] > summary::after {
   content: " −";
 }
 .music-panel {
@@ -521,7 +523,7 @@ p {
   position: absolute;
   bottom: 44px;
   right: 0;
-  width: min(320px, calc(100vw - 32px));
+  width: min(308px, calc(100vw - 32px));
   padding: 18px;
   background: #092330f5;
   border: 1px solid #fff5de30;
@@ -531,55 +533,67 @@ p {
 .music-close {
   display: none;
 }
-.music-upload {
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  display: block;
-  font-weight: 500;
-}
-.music-upload input {
-  display: block;
-  width: 100%;
-  font-size: 10px;
-  margin-top: 10px;
-}
-.track-name,
-.audio-hint {
-  font-size: 11px;
-  overflow-wrap: anywhere;
-  margin: 12px 0;
-}
 .track-name {
   display: grid;
   gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid #fff5de24;
-  border-radius: 10px;
-  background: #ffffff08;
+  overflow-wrap: anywhere;
 }
 .track-title {
   color: #fff5de;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 500;
 }
 .track-artist,
 .playlist-track-artist {
   color: #c9d4d5;
-  font-size: 10px;
+  font-size: 12px;
 }
-.playlist-heading {
-  margin: 14px 0 5px;
+.music-library {
+  margin-top: 8px;
+  border-top: 1px solid #fff5de30;
+}
+.music-library > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.music-library > summary::-webkit-details-marker {
+  display: none;
+}
+.music-library > summary::after {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  content: "";
+}
+.music-library[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.playlist-count {
   color: #c9d4d5;
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  font-weight: 500;
+  font-size: 12px;
+}
+.music-upload {
+  display: block;
+  margin: 4px 0 12px;
+  font-size: 12px;
+}
+.music-upload input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  font: inherit;
 }
 .playlist-list {
   display: grid;
   gap: 2px;
-  margin: 0 0 14px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -609,16 +623,17 @@ p {
 }
 .music-controls {
   display: grid;
-  grid-template-columns: 40px 40px minmax(70px, 1fr) 40px 40px;
-  gap: 8px;
-  margin: 12px 0;
+  grid-template-columns: 1fr 1fr 1.5fr 1fr 1fr;
+  gap: 4px;
+  margin: 10px 0;
 }
 .music-controls button {
   display: grid;
   place-items: center;
   padding: 8px;
   background: #ffffff12;
-  min-width: 40px;
+  min-width: 0;
+  min-height: 44px;
   font-weight: 500;
   transition:
     background 180ms ease,
@@ -632,14 +647,19 @@ p {
 .music-controls button:active:not(:disabled) {
   transform: scale(0.96);
 }
-.volume-label {
-  font-size: 10px;
-  font-weight: 500;
-  display: block;
+.volume-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
-#music-volume,
-#water-volume {
+.volume-label {
+  display: grid;
+  font-size: 12px;
+}
+.volume-label input {
   width: 100%;
+  height: 24px;
+  margin: 0;
   accent-color: #efd5a9;
 }
 .scene-bottom {
@@ -1527,9 +1547,6 @@ p {
   font: inherit;
   cursor: pointer;
 }
-.music-upload {
-  text-decoration: none;
-}
 .music-controls button {
   border-radius: 8px;
 }
@@ -1545,7 +1562,7 @@ p {
     top: 88px;
     bottom: auto;
     right: 16px;
-    width: min(320px, calc(100vw - 32px));
+    width: min(308px, calc(100vw - 32px));
     max-height: calc(100svh - 112px);
   }
 }
@@ -1669,8 +1686,8 @@ p {
   }
 
   .scene-clock {
-    top: 76px;
-    bottom: auto;
+    top: auto;
+    bottom: 130px;
     left: 12px;
   }
 
@@ -1722,7 +1739,7 @@ p {
   }
 
   .ambient-toggle,
-  .music-menu summary {
+  .music-menu > summary {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1740,7 +1757,7 @@ p {
     min-width: 0;
   }
 
-  .music-menu summary {
+  .music-menu > summary {
     overflow: hidden;
     white-space: nowrap;
   }
@@ -1779,23 +1796,9 @@ p {
     font-size: 24px;
   }
 
-  .playlist-list {
-    max-height: 176px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    border-block: 1px solid #fff5de18;
-  }
-
   .playlist-track {
     min-height: 44px;
     align-items: center;
-  }
-
-  .music-controls {
-    position: sticky;
-    bottom: 0;
-    padding: 8px 0;
-    background: #092330f5;
   }
 
   .scene-bottom {

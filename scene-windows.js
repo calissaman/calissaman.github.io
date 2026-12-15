@@ -21,6 +21,7 @@ export function prepareMerlionImage(
 export function createWindows({
   stage,
   closedShutters,
+  loadImage,
   otter,
   merlion,
   announce,
@@ -35,7 +36,7 @@ export function createWindows({
     "Close the upstairs shutters of the red, green and white shophouse",
   );
   green.title = "Open or close the upstairs shutters";
-  green.disabled = !closedShutters;
+  green.disabled = !closedShutters && !loadImage;
   stage.append(green);
 
   const blueWindows = [
@@ -98,6 +99,7 @@ export function createWindows({
   let closed = false;
   let closedAmount = 0;
   green.addEventListener("click", () => {
+    if (!closedShutters) loadImage?.("shutters");
     closed = !closed;
     green.setAttribute("aria-pressed", String(closed));
     green.setAttribute(
@@ -114,12 +116,13 @@ export function createWindows({
         );
         return;
       }
-      if (!window.image) {
+      if (!window.image && !loadImage) {
         announce(
           "The blue upstairs visitor is unavailable because its image could not load.",
         );
         return;
       }
+      if (!window.image) loadImage?.(window.visitor);
       window.revealed = !window.revealed;
       window.button.setAttribute("aria-pressed", String(window.revealed));
       announce(
@@ -130,11 +133,20 @@ export function createWindows({
   }
 
   return {
+    setImage(key, image) {
+      if (key === "shutters") {
+        closedShutters = image;
+      } else {
+        const window = blueWindows.find(({ visitor }) => visitor === key);
+        window.image = image;
+      }
+    },
     update(minutes) {
       const visitor = windowVisitorAt(minutes);
       for (const window of blueWindows) {
         const active = visitor === window.visitor;
         if (active !== window.active) {
+          if (active && !window.image) loadImage?.(window.visitor);
           window.active = active;
           window.revealed = false;
           window.revealAmount = 0;

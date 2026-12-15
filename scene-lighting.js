@@ -455,9 +455,9 @@ export function createSceneLighting({ stage, patches, announce }) {
         const amount =
           state.amount * flickerIntensity(state.light, time, night, reduced);
         const strength = state.light.dome ? amount : 1 - amount;
-        const [dayPatch, nightPatch, dayGlow, nightGlow] = patches.get(
-          state.light.id,
-        );
+        const loaded = patches.get(state.light.id);
+        if (!loaded) continue;
+        const [dayPatch, nightPatch, dayGlow, nightGlow] = loaded;
         if (
           strength < 0.001 &&
           (!(dayGlow && nightGlow) || amount < 0.001)
