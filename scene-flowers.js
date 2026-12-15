@@ -167,12 +167,12 @@ export function createFlowers({
               : "floating";
         if (button.dataset.state !== state) {
           button.dataset.state = state;
+          button.hidden = !appeared || flower.breaking;
           button.setAttribute(
             "aria-label",
             `${flower.falling ? "Falling" : "Floating"} trumpet flower ${flower.id + 1}. Click to separate its petals.${flower.falling ? "" : " Drag or use arrow keys to move."}`,
           );
         }
-        button.hidden = !appeared || flower.breaking;
         if (!appeared) continue;
         const sprite = preparedSprites[flower.variant % preparedSprites.length];
         if (button.dataset.view !== sprite.view)

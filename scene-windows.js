@@ -1,5 +1,5 @@
 import { windowVisitorAt } from "./scene-model.js?v=20260919-128";
-import { traceGreenWindows } from "./scene-facade.js?v=20260913-59";
+import { traceGreenWindows } from "./window-outlines.js";
 
 export function prepareMerlionImage(
   image,

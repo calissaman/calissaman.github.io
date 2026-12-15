@@ -1,6 +1,5 @@
-import { minutesInZone, nightAt } from "./scene-model.js?v=20261026-153";
-import { createScene } from "./scene.js?v=20261215-165";
-import { setupEvalTiles } from "./eval-tiles.js?v=20261211-25";
+import { minutesInZone, nightAt } from "./scene-model.js?v=20260919-128";
+import { createScene } from "./scene.js?v=20261215-166";
 
 const root = document.documentElement;
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -81,10 +80,22 @@ if ("IntersectionObserver" in window) {
     .forEach((item) => revealObserver.observe(item));
 }
 
-setupEvalTiles();
+// Start texture decoding before the first tile reaches the screen.
+function prepareTiles() {
+  root.classList.remove("defer-tiles");
+  import("./eval-tiles.js?v=20261211-25").then(({ setupEvalTiles }) => setupEvalTiles());
+}
+if (root.classList.contains("defer-tiles")) {
+  const nearby = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    nearby.disconnect();
+    prepareTiles();
+  }, { rootMargin: "440px 0px" });
+  nearby.observe(document.querySelector("#evals"));
+} else prepareTiles();
 
-const sgsfModal = document.querySelector(".sgsf-modal");
-const sgsfModalCard = document.querySelector(".sgsf-modal-card");
+const sgsfModal = document.querySelector("#sgsf .sgsf-modal");
+const sgsfModalCard = sgsfModal?.querySelector(".sgsf-modal-card");
 const sgsfModalMeta = document.querySelector("#sgsf-modal-meta");
 const sgsfModalTitle = document.querySelector("#sgsf-modal-title");
 const sgsfModalBody = document.querySelector("#sgsf-modal-body");

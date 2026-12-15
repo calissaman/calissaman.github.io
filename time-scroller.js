@@ -65,7 +65,7 @@ export function setupTimeScroller({ panel, onTimeChange }) {
             { length: 11 },
             () => `
             <img class="breeze-time-block breeze-time-block-flow"
-              src="assets/scene/time-breeze-block.png?v=20260912-18" alt="" width="512" height="512"
+              loading="lazy" decoding="async" src="assets/scene/time-breeze-336.webp" alt="" width="512" height="512"
               draggable="false"/>`,
           ).join("")}
         </div>

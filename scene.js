@@ -10,7 +10,7 @@ import {
   createSimulation,
   addRipple,
   stepSimulation,
-} from "./scene-model.js?v=20261026-153";
+} from "./scene-model.js?v=20260919-128";
 import {
   createRenderer,
   drawWaterFallback,
@@ -21,7 +21,7 @@ import {
   SCENE_LIGHTS,
 } from "./scene-lighting.js?v=20261215-165";
 import { createYellowWindows } from "./yellow-windows.js?v=20261215-165";
-import { createFlowers } from "./scene-flowers.js?v=20260913-67";
+import { createFlowers } from "./scene-flowers.js?v=20261215-166";
 import {
   BLUE_MOON_TRACK,
   MERLION_TRACK,
@@ -29,12 +29,12 @@ import {
   MORNING_GLORY_TRACK,
   setupAudio,
   TAN_HUA_TRACK,
-} from "./audio.js?v=20261215-165";
-import { setupTimeScroller } from "./time-scroller.js?v=20261026-152";
+} from "./audio.js?v=20261215-166";
+import { setupTimeScroller } from "./time-scroller.js?v=20261215-166";
 import {
   createWindows,
   prepareMerlionImage,
-} from "./scene-windows.js?v=20261215-165";
+} from "./scene-windows.js?v=20261215-166";
 import { createGardenVisitor } from "./garden-visitor.js?v=20260913-57";
 import {
   createDaylightEffects,
@@ -49,6 +49,7 @@ import {
 } from "./morning-glory.js?v=20260914-75";
 import {
   drawTableSetting,
+  tableSettingAt,
   NIGHT_TABLE_RECT,
   prepareTableImage,
   prepareDinnerSprite,
@@ -68,7 +69,7 @@ const BISTRO_TABLE_BOTTOM = 793;
 
 const SCENE_ART = "assets/scene/";
 
-function loadImage(file, priority = "auto") {
+function fetchArt(file, priority) {
   return new Promise((resolve) => {
     const image = new Image();
     image.fetchPriority = priority;
@@ -137,6 +138,14 @@ export function createScene({ onThemeChange } = {}) {
   const enabledBlooms = { trumpet: false, angsana: false };
   const windowLoads = new Set();
 
+  // A single queued frame picks up any art that finished between paints.
+  function loadImage(file, priority = "auto") {
+    return fetchArt(file, priority).then((image) => {
+      if (image) requestDraw();
+      return image;
+    });
+  }
+
   function loadWindowImage(key) {
     if (windowLoads.has(key)) return;
     const files = {
@@ -177,8 +186,8 @@ export function createScene({ onThemeChange } = {}) {
     streets[index] = base;
     const day = streets[0] || base;
     const night = streets[1] || base;
-    fallback.src = day.src;
-    nightFallback.src = night.src;
+    if (fallback.src !== day.src) fallback.src = day.src;
+    if (nightFallback.src !== night.src) nightFallback.src = night.src;
     yellowWindows.setStreetImages(day, night);
     renderer?.setStreetImages(day, night);
     if (!seenStreet) {
@@ -193,12 +202,14 @@ export function createScene({ onThemeChange } = {}) {
     const facade = facades[index];
     facade.onload = () => {
       facade.hidden = false;
+      requestDraw();
     };
+    facade.decoding = "async";
     facade.src = SCENE_ART + `facade-detail-${tone}.webp`;
     loadImage(`street-foliage-${tone}.webp`).then((image) => {
       foliage[index] = image;
     });
-    const atlas = await loadImage(`street-lights-${tone}.png`);
+    const atlas = await loadImage(`street-lights-${tone}.webp`);
     if (atlas) {
       atlases[index] = readLightAtlas(atlas);
       const dayAtlas = atlases[0] || atlases[1];
@@ -225,16 +236,42 @@ export function createScene({ onThemeChange } = {}) {
     }
     canvas.classList.toggle("is-ready", Boolean(renderer));
   }
+  const seasonalArt = new Set();
+  function whenNeeded(file, accept) {
+    if (seasonalArt.has(file)) return;
+    seasonalArt.add(file);
+    loadImage(file).then((image) => {
+      if (image) accept(image);
+      else seasonalArt.delete(file);
+    });
+  }
+  function loadSeasonalArt() {
+    if (targetMorningGlory > 0) whenNeeded("morning-glory.webp", (image) => {
+      morningGlory = image;
+      updateFlowerTargets();
+    });
+    if (targetBloom > 0) whenNeeded("bloom.webp", (image) => {
+      bloom = image;
+      updateFlowerTargets();
+    });
+    if (tableSettingAt(environmentTime) === "coffee") {
+      whenNeeded("kopi-160.webp", (image) => {
+        tableAssets.kopiCup = prepareTableImage(image);
+      });
+    } else {
+      whenNeeded("dinner-448.webp", (image) => {
+        tableAssets.dayTable = prepareDinnerSprite(image);
+        tableAssets.nightTable = prepareDinnerSprite(image, { night: true });
+        tableAssets.unlitTable = prepareDinnerSprite(image, { unlit: true });
+      });
+    }
+  }
+
   function startSceneSprites() {
     loadImage("blonde-raccoon-cream.webp").then((image) => {
       gardenVisitor.setImage(image);
     });
-    loadImage("morning-glory.webp").then((image) => {
-      morningGlory = image;
-    });
-    loadImage("bloom.webp").then((image) => {
-      bloom = image;
-    });
+    loadSeasonalArt();
     loadImage("bud.webp").then((bud) => {
       if (!bud) return;
       greenBud = document.createElement("canvas");
@@ -246,35 +283,26 @@ export function createScene({ onThemeChange } = {}) {
       paint.fillStyle = "rgba(91,119,39,.68)";
       paint.fillRect(0, 0, bud.width, bud.height);
     });
-    loadImage("kopi-cup-low-view.webp").then((image) => {
-      if (image) tableAssets.kopiCup = prepareTableImage(image);
-    });
-    loadImage("tiffin-cocktails.webp").then((image) => {
-      if (!image) return;
-      tableAssets.dayTable = prepareDinnerSprite(image);
-      tableAssets.nightTable = prepareDinnerSprite(image, { night: true });
-      tableAssets.unlitTable = prepareDinnerSprite(image, { unlit: true });
-    });
     loadImage("angsana-flower.webp").then((image) => {
       angsanaFlower = image;
       enableTree("angsana", Boolean(image));
     });
     Promise.all([
-      loadImage("trumpet-front-v3.webp"),
-      loadImage("trumpet-side-v4.webp"),
+      loadImage("trumpet-front-256.webp"),
+      loadImage("trumpet-side-256.webp"),
     ]).then(([front, side]) => {
       const sprites = [
         {
           image: front,
           view: "front",
-          crop: [16, 16, 480, 480],
+          crop: [8, 8, 240, 240],
           origin: [232 / 480, 300 / 480],
           edges: [-2.16, -0.78, 0.2, 1.58, 2.95, Math.PI * 2 - 2.16],
         },
         {
           image: side,
           view: "side",
-          crop: [0, 0, 512, 512],
+          crop: [0, 0, 256, 256],
           origin: [0.57, 0.5],
           edges: [-2.7, -1.1, 0.2, 1.3, 2.9, Math.PI * 2 - 2.7],
         },
@@ -301,6 +329,9 @@ export function createScene({ onThemeChange } = {}) {
   let down = null;
   const resolution = createSceneResolution();
   const media = matchMedia("(prefers-reduced-motion: reduce)");
+  const touchScreen = matchMedia("(pointer: coarse)");
+  const saveData = Boolean(navigator.connection?.saveData);
+  let movingUntil = 0, nextAmbient = 0, manualMotion = false;
   let reduced = media.matches,
     visible = true,
     frame = 0,
@@ -308,7 +339,8 @@ export function createScene({ onThemeChange } = {}) {
     width = 0,
     height = 0,
     layout,
-    pixelRatio = 1;
+    pixelRatio = 1,
+    requestedRatio = 0;
   let city = "singapore",
     live = true,
     environmentTime = minutesInZone(new Date(), city),
@@ -321,7 +353,7 @@ export function createScene({ onThemeChange } = {}) {
     targetMorningGlory = morningGloryAt(environmentTime),
     displayMorningGlory = targetMorningGlory;
   let displayedTheme = "",
-    lastClock = 0;
+    minuteTimer;
   const clockToggle = hero.querySelector(".clock-toggle"),
     clockValue = hero.querySelector(".clock-value"),
     clockCity = hero.querySelector(".clock-city"),
@@ -447,6 +479,10 @@ export function createScene({ onThemeChange } = {}) {
   };
   const musicMenu = hero.querySelector(".music-menu");
   function syncTime() {
+    if (!live) movingUntil = performance.now() + 1400;
+    clearTimeout(minuteTimer);
+    if (live && visible && !document.hidden)
+      minuteTimer = setTimeout(syncTime, 60020 - Date.now() % 60000);
     if (live) environmentTime = minutesInZone(new Date(), city);
     targetNight = nightAt(environmentTime);
     if (targetNight < 1) loadTone(0);
@@ -454,6 +490,12 @@ export function createScene({ onThemeChange } = {}) {
     targetDaylight = daylightAt(environmentTime);
     targetBloom = bloomAt(environmentTime);
     targetMorningGlory = morningGloryAt(environmentTime);
+    if (seenStreet) loadSeasonalArt();
+    updateFlowerTargets();
+    requestDraw();
+    updateClock();
+  }
+  function updateFlowerTargets() {
     const tanHuaVisible = Boolean(bloom && targetBloom > 0.1);
     const morningGloryVisible = Boolean(
       morningGlory && targetMorningGlory > 0.1,
@@ -464,6 +506,8 @@ export function createScene({ onThemeChange } = {}) {
     morningGloryButtons.forEach((button) => {
       button.hidden = !morningGloryVisible;
     });
+  }
+  function updateClock() {
     clockValue.textContent = formatMinutes(environmentTime);
     clockCity.textContent = names[city];
     range.value = String(environmentTime);
@@ -558,11 +602,22 @@ export function createScene({ onThemeChange } = {}) {
     }
   }
   function resize() {
+    const nextWidth = stage.clientWidth;
+    const nextHeight = stage.clientHeight;
+    if (!nextWidth || !nextHeight) return;
+    const geometryChanged = width !== nextWidth || height !== nextHeight;
+    const native = window.devicePixelRatio || 1;
+    // Zooming enlarges the stage itself. Keep the moving layers close to
+    // their source resolution on phones. The façades retain the 2x art.
+    const hd = stage.closest(".hd-view");
+    const dpr = hd
+      ? Math.max(1, Math.min(native, 2048 / nextWidth))
+      : native;
+    if (!geometryChanged && requestedRatio === dpr) return;
+    requestedRatio = dpr;
     down = null;
-    const geometryChanged =
-      width !== stage.clientWidth || height !== stage.clientHeight;
-    width = stage.clientWidth;
-    height = stage.clientHeight;
+    width = nextWidth;
+    height = nextHeight;
     layout = sceneLayout(width, height);
     sim.waterExitY = (height - layout.y) / layout.scale;
     hero.style.setProperty(
@@ -582,7 +637,7 @@ export function createScene({ onThemeChange } = {}) {
       daylightEffects.resize({ width, height, layout });
     }
     pixelRatio = resolution.resize(
-      { width, height, dpr: window.devicePixelRatio || 1 },
+      { width, height, dpr },
       performance.now(),
     );
     resizeCanvasBuffers();
@@ -729,7 +784,8 @@ export function createScene({ onThemeChange } = {}) {
     });
     const streetDay = streets[0] || streets[1];
     const streetNight = streets[1] || streets[0];
-    stage.dataset.streetLights = lighting.streetLights ? "on" : "off";
+    const lights = lighting.streetLights ? "on" : "off";
+    if (stage.dataset.streetLights !== lights) stage.dataset.streetLights = lights;
     if (renderer)
       renderer.render({
         width,
@@ -809,14 +865,34 @@ export function createScene({ onThemeChange } = {}) {
     }
   }
 
+  function requestDraw() {
+    if (!frame && visible && !document.hidden) frame = requestAnimationFrame(tick);
+  }
+  // No idle animation loop with reduced motion. User-initiated ripples and
+  // blossoms still get time to land, then leave the last frame on screen.
+  function inFlight() {
+    return sim.ripples.some((r) => r.active) ||
+      sim.flowers.some((f) => f.active && (f.falling || f.breaking)) ||
+      treeBlooms.yellow.some((f) => !f.landed);
+  }
+  // Sample display intervals before skipping ambient frames. Our own
+  // pacing must never be mistaken for a device struggling to render.
   function tick(now) {
     frame = 0;
     if (document.hidden || !visible) return;
+    const nextRatio = reduced ? pixelRatio : resolution.sample(now);
+    const ambient = !reduced && (saveData || touchScreen.matches) && now > movingUntil;
+    if (last && (now - last < 14 || (ambient && now + 0.5 < nextAmbient))) {
+      requestDraw();
+      return;
+    }
+    const period = 1000 / (saveData ? 24 : 30);
+    nextAmbient = ambient ? (Math.abs(now - nextAmbient) < period ? nextAmbient : now) + period : 0;
     const dt = last ? (now - last) / 1000 : 0;
     last = now;
     stepSimulation(sim, dt, reduced);
     treeBlooms.step(reduced);
-    const easing = 1 - Math.exp(-Math.min(dt, 0.05) * (reduced ? 16 : 4));
+    const easing = reduced ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 4);
     displayNight += (targetNight - displayNight) * easing;
     displayDaylight += (targetDaylight - displayDaylight) * easing;
     displayBloom += (targetBloom - displayBloom) * easing;
@@ -828,26 +904,27 @@ export function createScene({ onThemeChange } = {}) {
     gardenVisitor.step(dt, reduced);
     lighting.step(easing);
     yellowWindows.step(easing, reduced);
-    if (now - lastClock > 1000) {
-      syncTime();
-      lastClock = now;
-    }
-    const nextRatio = resolution.sample(now);
     if (nextRatio !== pixelRatio) {
       pixelRatio = nextRatio;
       resizeCanvasBuffers();
     }
     draw();
-    frame = requestAnimationFrame(tick);
+    if (!reduced || (manualMotion && inFlight())) requestDraw();
+    else {
+      last = 0;
+      manualMotion = false;
+    }
   }
   function resume() {
     if (document.hidden || !visible) return;
     hero.dataset.motion = reduced ? "reduced" : "running";
     last = 0;
     resolution.resume(performance.now());
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (live) syncTime();
+    requestDraw();
   }
   function pause() {
+    clearTimeout(minuteTimer);
     down = null;
     hero.dataset.motion = "paused";
     if (!visible) {
@@ -861,6 +938,20 @@ export function createScene({ onThemeChange } = {}) {
     last = 0;
     flowers?.cancel();
   }
+  for (const type of ["click", "pointerup", "pointercancel", "keydown"]) {
+    stage.addEventListener(type, (event) => {
+      movingUntil = performance.now() + 1900;
+      if (reduced && (event.target.closest(".branch-hotspot,.angsana-hotspot,.floating-flower") ||
+          (type === "pointerup" && down))) manualMotion = true;
+      requestDraw();
+    }, true);
+  }
+  stage.addEventListener("pointermove", (event) => {
+    if (event.buttons) {
+      movingUntil = performance.now() + 500;
+      requestDraw();
+    }
+  }, {capture: true, passive: true});
   document.addEventListener("visibilitychange", () =>
     document.hidden ? pause() : resume(),
   );
@@ -871,10 +962,17 @@ export function createScene({ onThemeChange } = {}) {
     },
     { threshold: 0 },
   ).observe(hero);
+  stage.addEventListener("viewresize", resize);
+  stage.addEventListener("togglemotion", () => {
+    reduced = !reduced;
+    manualMotion = false;
+    resume();
+  });
   new ResizeObserver(resize).observe(stage);
   window.addEventListener("resize", resize);
   media.addEventListener("change", () => {
     reduced = media.matches;
+    manualMotion = false;
     resume();
   });
   canvas.addEventListener("webglcontextlost", (e) => {
@@ -893,7 +991,6 @@ export function createScene({ onThemeChange } = {}) {
   });
   window.addEventListener("pagehide", pause);
   window.addEventListener("pageshow", resume);
-  syncTime();
   resize();
   if (renderer) canvas.classList.add("is-ready");
   resume();

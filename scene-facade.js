@@ -1,3 +1,5 @@
+import { trace, traceGreenWindows } from "./window-outlines.js";
+export { GREEN_WINDOW_OPENINGS, traceGreenWindows } from "./window-outlines.js";
 import {
   drawFacadeClarity,
   drawGreenRoofClarity,
@@ -128,21 +130,6 @@ function drawCleanPlanter(ctx, image, createCanvas) {
   ctx.drawImage(mask, 708, 750);
 }
 
-export const GREEN_WINDOW_OPENINGS = Object.freeze([
-  [
-    [444, 307],
-    [536, 290],
-    [537, 420],
-    [449, 435],
-  ],
-  [
-    [559, 286],
-    [638, 273],
-    [640, 413],
-    [559, 422],
-  ],
-]);
-
 export const FACADE_OUTLINE = Object.freeze([
   [433, 226],
   [700, 178],
@@ -170,17 +157,6 @@ export const EMERALD_ROOF_OUTLINE = Object.freeze([
   [428, 515],
   [457, 497],
 ]);
-
-function trace(ctx, points) {
-  points.forEach(([x, y], index) =>
-    index ? ctx.lineTo(x, y) : ctx.moveTo(x, y),
-  );
-  ctx.closePath();
-}
-
-export function traceGreenWindows(ctx) {
-  GREEN_WINDOW_OPENINGS.forEach((points) => trace(ctx, points));
-}
 
 export function prepareWhiteWindowGlass(original, edited) {
   if (!original || !edited) return original;

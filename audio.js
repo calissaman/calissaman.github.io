@@ -170,10 +170,7 @@ export function setupAudio() {
     if (!ambientButton) return;
     ambientButton.setAttribute("aria-pressed", String(ambientWanted));
     const label = ambientButton.querySelector("span");
-    const icon = ambientButton.querySelector("i");
     if (label) label.textContent = ambientWanted ? "Water on" : "Water off";
-    if (icon)
-      icon.className = `fa-solid fa-volume-${ambientWanted ? "low" : "xmark"}`;
   }
 
   function createWaterSound() {
@@ -302,7 +299,7 @@ export function setupAudio() {
   try {
     if (typeof window.Audio === "function") {
       player = new window.Audio();
-      player.preload = "metadata";
+      player.preload = "none";
     }
   } catch {
     player = null;
@@ -315,6 +312,7 @@ export function setupAudio() {
   }));
   let currentTrack = 0;
   let activeTrack = null;
+  let loadedTrack = null;
   let hiddenPlayback = false;
   let playbackWanted = false;
   let playbackVersion = 0;
@@ -402,6 +400,11 @@ export function setupAudio() {
     playbackWanted = true;
     renderTrackMeta(activeTrack);
     try {
+      // Assigning even a metadata-only URL can start a range request on iOS.
+      if (loadedTrack !== activeTrack) {
+        player.src = activeTrack.url;
+        loadedTrack = activeTrack;
+      }
       await player.play();
       if (version === playbackVersion) renderPlayer();
     } catch {
@@ -420,7 +423,7 @@ export function setupAudio() {
     currentTrack = (index + playlist.length) % playlist.length;
     activeTrack = playlist[currentTrack];
     hiddenPlayback = false;
-    player.src = activeTrack.url;
+    loadedTrack = null;
     renderTrackMeta(activeTrack);
     renderPlayer();
     if (shouldPlay) playTrack();
@@ -437,7 +440,7 @@ export function setupAudio() {
       .forEach((track) => URL.revokeObjectURL(track.url));
     playlist = [];
     currentTrack = 0;
-    activeTrack = null;
+    activeTrack = loadedTrack = null;
     hiddenPlayback = false;
     renderTrackMeta(null, "Your playlist, on this device.");
     renderPlaylist();
@@ -548,8 +551,10 @@ export function setupAudio() {
     selectTrack(0);
   } else renderPlayer();
 
-  window.addEventListener("pagehide", () => {
-    clearPlaylist();
+  window.addEventListener("pagehide", (event) => {
+    // A page in the back/forward cache still owns its local blob URLs.
+    if (event.persisted) pauseTrack();
+    else clearPlaylist();
     ambientWanted = false;
     ambientVersion += 1;
     if (ambientContext && ambientContext.state !== "closed")
@@ -570,7 +575,7 @@ export function setupAudio() {
         local: false,
       };
       hiddenPlayback = true;
-      player.src = activeTrack.url;
+      loadedTrack = null;
       renderTrackMeta(activeTrack);
       renderPlayer();
       playTrack();

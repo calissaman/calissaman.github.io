@@ -1,0 +1,129 @@
+/* A quiet viewfinder with native pan, focus containment and Escape. */
+.view-hd, .hd-view button {
+  background: transparent;
+  color: #fffaf0;
+  font: 500 13px/1 var(--sans);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+  border: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.view-hd[hidden], .hd-view [hidden] { display: none; }
+.view-hd svg { width: 43px; height: 32px; overflow: visible; }
+.view-hd { pointer-events: auto; text-shadow: 0 1px 4px #001c25; }
+.view-hd:is(:hover,:focus-visible) svg { color: #bcefe4; }
+dialog.hd-view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: #051b1e;
+  color: #fffaf0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+dialog.hd-view::backdrop { background: #051b1e; backdrop-filter: none; }
+.hd-pan {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: none;
+  overflow-anchor: none;
+  scrollbar-width: none;
+  cursor: grab;
+}
+.hd-pan::-webkit-scrollbar { display: none; }
+.hd-pan.dragging { cursor: grabbing; }
+.hd-view .hd-pan > :is(.scene-stage,.hero-art) {
+  display: block;
+  position: relative;
+  inset: auto;
+  transform: none;
+  margin: 0;
+  width: var(--view-width);
+  height: var(--view-height);
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.hd-tools, .hd-view .hd-exit, .hd-tip {
+  position: absolute;
+  z-index: 5;
+  color: #fffaf0;
+  border: 1px solid #fff8df50;
+  box-shadow: 0 3px 16px #021f2424;
+  background: #051d26c7;
+  border-radius: 30px;
+}
+.hd-tools, .hd-view .hd-exit { top: max(12px,env(safe-area-inset-top)); }
+.hd-view .hd-exit { right: max(12px,env(safe-area-inset-right)); width: 46px; height: 46px; }
+.hd-tools {
+  display: flex;
+  align-items: center;
+  left: max(12px,env(safe-area-inset-left));
+}
+.hd-tools button { border-radius: 50%; }
+.hd-tools :is([data-out],[data-in]) { font: 400 24px/1 var(--sans); }
+.hd-view button:disabled { opacity: .42; cursor: default; }
+.hd-view button:not(:disabled):is(:active,:hover) { background-color: #fff2; }
+.hd-view button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.hd-pan:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.hd-view svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.hd-view [data-paused="true"] path:first-child,
+.hd-view [data-paused="false"] path:last-child { display: none; }
+.hd-tip {
+  left: 50%;
+  bottom: max(16px,env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  padding: 11px 17px;
+  pointer-events: none;
+  white-space: nowrap;
+  font: 500 13px/1.25 var(--sans);
+}
+
+.hd-tools [aria-expanded="true"] { background: #bfeddf2b; color: #c0fff2; }
+.hd-view #hd-clock {
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 5;
+  left: max(12px,env(safe-area-inset-left));
+  top: calc(max(12px,env(safe-area-inset-top)) + 52px);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  width: min(298px, calc(100% - 24px));
+  padding: 0 14px 3px;
+  border: 1px solid #fff8df50;
+  border-radius: 20px;
+  background: #051d26ec;
+  color: #fffaf0;
+  font: 500 14px/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.hd-view #hd-clock[hidden] { display: none; }
+.hd-view [data-live] { border-radius: 22px; color: #aaffe4; }
+.hd-view [data-live]:disabled { opacity: .82; }
+.hd-view #hd-hour {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: #b9efdd;
+  cursor: pointer;
+}
+@media (max-width: 360px) {
+  .hd-tools button { min-width: 40px; }
+  .hd-tools { left: 8px; }
+  .hd-view .hd-exit { right: 8px; }
+}

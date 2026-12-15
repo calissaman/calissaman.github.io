@@ -1,3 +1,15 @@
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("assets/fonts/plus-jakarta-sans/PlusJakartaSans-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Newsreader;
+  src: url("assets/fonts/newsreader/Newsreader-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
 :root {
   color-scheme: light;
   --bg: #faf6ed;
@@ -146,9 +158,9 @@ p {
   background: currentColor;
   transform: rotate(11deg);
   transform-origin: center;
-  -webkit-mask: url("assets/footer-signature.png?v=20260917-117") center / contain
+  -webkit-mask: url("assets/signature-360.webp") center / contain
     no-repeat;
-  mask: url("assets/footer-signature.png?v=20260917-117") center / contain
+  mask: url("assets/signature-360.webp") center / contain
     no-repeat;
 }
 .main-nav {
@@ -496,6 +508,11 @@ p {
   font-size: 12px;
   text-shadow: 0 1px 7px #001924;
 }
+.ambient-toggle[aria-pressed="false"] .water-playing,
+.ambient-toggle[aria-pressed="true"] .water-muted {
+  display: none;
+}
+.music-controls svg { vertical-align: middle; }
 .ambient-toggle {
   background: none;
   display: flex;
@@ -813,6 +830,9 @@ p {
   margin-top: 16px;
   min-width: 0;
 }
+.defer-tiles .eval-tile-art .eval-tile-panel .eval-tile {
+  background-image: none;
+}
 .eval-tile-art {
   margin: 0;
 }
@@ -826,7 +846,7 @@ p {
 }
 .eval-tile {
   display: block;
-  background-image: url("assets/evals/peranakan-panel.jpg");
+  background-image: url("assets/evals/peranakan-panel.webp");
   background-size: 300% 400%;
   background-position: calc(var(--tile-column) * 50%)
     calc(var(--tile-row) * 100% / 3);
@@ -850,7 +870,7 @@ p {
   position: relative;
   aspect-ratio: 2 / 1;
   overflow: hidden;
-  background-image: url("assets/evals/heritage-floral-tiles-v1.jpg");
+  background-image: url("assets/evals/heritage-tiles.webp");
   background-size: 200% 400%;
   background-position: calc(var(--tile-column) * 100%)
     calc(var(--tile-row) * 100% / 3);
@@ -1164,8 +1184,8 @@ p {
   padding: 0;
   background: var(--text);
   transition: background-color 0.6s;
-  -webkit-mask: url("assets/monogram-watermark.png") center / contain no-repeat;
-  mask: url("assets/monogram-watermark.png") center / contain no-repeat;
+  -webkit-mask: url("assets/monogram-144.webp") center / contain no-repeat;
+  mask: url("assets/monogram-144.webp") center / contain no-repeat;
 }
 .site-footer span:last-child {
   font: italic 14px var(--serif);
@@ -1843,4 +1863,26 @@ p {
   .scene-caption {
     font-size: 15px;
   }
+}
+
+html.viewing-hd { overflow: hidden; }
+.shophouse-hero > .view-hd {
+  position: absolute;
+  left: clamp(22px, 4vw, 64px);
+  top: calc(36% + 124px);
+  z-index: 3;
+}
+.hd-view .scene-hotspot { touch-action: pan-x pan-y pinch-zoom; }
+.shophouse-hero:has(.time-panel:not([hidden]), .music-menu[open]) > .view-hd,
+.page-shell:has(.mobile-nav[open]) .view-hd {
+  visibility: hidden;
+}
+@media (min-width: 1700px) {
+  .shophouse-hero > .view-hd { top: calc(28% + 132px); }
+}
+@media (max-width: 900px), (max-height: 550px), (max-aspect-ratio: 849/1000) {
+  .shophouse-hero > .view-hd { inset: auto 20px 145px auto; }
+}
+@media (max-width: 600px) {
+  .shophouse-hero > .view-hd { right: 12px; bottom: 138px; }
 }
