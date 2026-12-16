@@ -359,9 +359,9 @@ p {
   .scene-clock:has(.clock-toggle[aria-expanded="false"])::before {
     content: "";
     position: absolute;
-    inset: -70% -54% -70% -70%;
+    inset: -86% -67% -76% -76%;
     z-index: -1;
-    background: radial-gradient(ellipse closest-side, #031d2ac9, var(--sky-shade) 54%, transparent);
+    background: radial-gradient(ellipse closest-side, #031d2abc, var(--sky-shade) 40%, transparent);
     pointer-events: none;
   }
 }
@@ -1588,7 +1588,8 @@ p {
 
 @media (max-aspect-ratio: 849/1000) {
   .shophouse-hero {
-    height: max(440px, calc(100vw * 2 / 3 + 160px));
+    --scene-height: max(440px, calc(100vw * 2 / 3 + 160px));
+    height: var(--scene-height);
     min-height: 0;
   }
   .scene-clock {
@@ -1736,7 +1737,8 @@ p {
   }
 
   .shophouse-hero {
-    height: clamp(540px, 70svh, 600px);
+    --scene-height: clamp(540px, 70svh, 600px);
+    height: var(--scene-height);
     min-height: 0;
   }
 
@@ -1912,7 +1914,7 @@ html.viewing-hd { overflow: hidden; }
   position: absolute;
   left: clamp(22px, 4vw, 64px);
   top: calc(36% + 124px);
-  z-index: 3;
+  z-index: 5;
 }
 .hd-view .scene-hotspot { touch-action: pan-x pan-y pinch-zoom; }
 .shophouse-hero:has(.time-panel:not([hidden]), .music-menu[open]) > .view-hd,

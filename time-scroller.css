@@ -135,15 +135,13 @@
   isolation: isolate;
 }
 
-/* Shade the live city names and return control, leaving the tiles untouched. */
+/* A light falloff behind the dial keeps the surrounding scene in view. */
 .time-panel[data-view="breeze"]::after {
   content: "";
   position: absolute;
   z-index: -2;
-  inset: -48px -10%;
-  background:
-    radial-gradient(ellipse 40% 86px at 50% 72px, #041d2ae6, #041d2ab3 56%, transparent),
-    radial-gradient(ellipse 50% 78px at 50% calc(100% - 70px), #041d2ae6, #041d2ab3 58%, transparent);
+  inset: -24% -32%;
+  background: radial-gradient(ellipse closest-side, #031b29b8, #031b29a8 65%, transparent);
   pointer-events: none;
 }
 
@@ -235,15 +233,6 @@
   min-width: 0;
   text-align: center;
   position: relative;
-}
-
-.breeze-time-clock::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -42px -32%;
-  background: radial-gradient(ellipse closest-side, #021e2cd9, #021e2cab 60%, transparent);
-  pointer-events: none;
 }
 
 .breeze-time-clock time {
@@ -361,13 +350,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-
-@media (max-width: 600px) {
-  .shophouse-hero:has(.time-panel[data-view="breeze"]:not([hidden]))
-    .scene-sound {
-    visibility: hidden;
-  }
 }
 
 @media (max-width: 420px) {
@@ -578,5 +560,36 @@
   .time-panel[data-view="slider"] .time-mode {
     margin-top: 8px;
     text-align: center;
+  }
+}
+
+/* On phones and portrait tablets the scene ends above the fold. Center the
+   open clock inside it so its controls never sit on the introduction. */
+@media (max-width: 600px) and (min-height: 540px), (max-aspect-ratio: 849/1000) and (min-height: 540px) {
+  .scene-clock:has(.time-panel[data-view="breeze"]:not([hidden])) {
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding-top: 86px;
+    pointer-events: none;
+    background: linear-gradient(transparent, #041d2aa8 19%, #041d2ab3);
+  }
+
+  .scene-clock:has(.time-panel[data-view="breeze"]:not([hidden])) > .clock-toggle {
+    position: absolute;
+  }
+
+  .time-panel[data-view="breeze"] {
+    --time-visible-tiles: 3;
+    --time-tile-step: clamp(84px, calc((var(--scene-height) - 272px) / 3), 148px);
+    position: relative;
+    inset: auto;
+    transform: none;
+    pointer-events: auto;
+  }
+
+  .time-panel[data-view="breeze"]::after { display: none; }
+  .shophouse-hero:has(.time-panel[data-view="breeze"]:not([hidden])) :is(.scene-bottom, .scene-sound) {
+    visibility: hidden;
   }
 }
