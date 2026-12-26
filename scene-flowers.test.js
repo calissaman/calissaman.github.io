@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFlowers, prepareFlowerImage } from "./scene-flowers.js";
+import { createFlowers, prepareFlowerImage, tintPetals } from "./scene-flowers.js";
 import { addFlower, createSimulation, stepSimulation } from "./scene-model.js";
 
 function imageFixture(id, alphas = [0, 128, 252, 253]) {
@@ -22,9 +22,21 @@ function preparationCanvas(stats) {
   const canvas = {
     getContext() {
       return {
+        canvas,
         drawImage(source) {
           image = source;
           canvas.pixels = source.pixels;
+          if (this.globalCompositeOperation === "copy") canvas.tint = source;
+          if (this.globalCompositeOperation === "destination-atop") canvas.base = source;
+        },
+        createRadialGradient(x, y, r0, x1, y1, radius) {
+          assert.deepEqual([x1, y1, r0], [x, y, 0]);
+          return { x, y, radius, addColorStop() {} };
+        },
+        fillRect(x, y, width, height) {
+          assert.deepEqual([x, y, width, height], [0, 0, canvas.width, canvas.height]);
+          assert.equal(this.globalCompositeOperation, "destination-in");
+          canvas.mask = this.fillStyle;
         },
         getImageData(x, y, width, height) {
           stats.reads++;
@@ -32,7 +44,7 @@ function preparationCanvas(stats) {
             [x, y, width, height],
             [0, 0, image.naturalWidth, image.naturalHeight],
           );
-          return { data: image.pixels.slice() };
+          return { data: image.pixels.slice(), width, height };
         },
         putImageData(pixels, x, y) {
           stats.writes++;
@@ -65,6 +77,14 @@ function fixture(t, reduced = false) {
         click() {
           listeners.get("click")({ detail: 0 });
         },
+        tap(clientX, clientY) {
+          const event = { pointerId: 1, button: 0, clientX, clientY, detail: 1 };
+          listeners.get("pointerdown")(event);
+          listeners.get("pointerup")(event);
+          listeners.get("click")(event);
+        },
+        setPointerCapture() {},
+        hasPointerCapture() { return false; },
       };
     },
   };
@@ -86,6 +106,7 @@ function fixture(t, reduced = false) {
       view: image.id,
       crop: [0, 0, image.naturalWidth, image.naturalHeight],
       origin: [0.5, 0.5],
+      petalLengths: [0.5, 0.5, 0.5, 0.5, 0.5],
       edges: Array.from({ length: 6 }, (_, i) => (i * Math.PI * 2) / 5),
     })),
     sourcePoint: (event) => ({ x: event.clientX, y: event.clientY }),
@@ -137,6 +158,31 @@ test("preparation makes body pixels opaque while preserving source data, RGB and
   );
   for (let i = 0; i < original.length; i++)
     if (i % 4 !== 3) assert.equal(prepared.pixels[i], original[i]);
+});
+
+test("the ombré follows each petal's length and preserves vein shading and transparency", () => {
+  const width = 48;
+  const data = new Uint8ClampedArray(width * 2 * 4).fill(174);
+  const at = (x, y = 1) => (y * width + x) * 4;
+  data.set([10, 40, 90, 0], 0);
+  data.set([140, 140, 140, 127], at(34, 0));
+  data[at(14) + 3] = 255;
+  const alphas = () => data.filter((_, i) => i % 4 === 3);
+  const before = alphas();
+  tintPetals({ data, width }, {
+    crop: [0, 0, width, 2],
+    origin: [0.5, 0.5],
+    edges: Array.from({ length: 6 }, (_, i) => (i * Math.PI * 2) / 5),
+    petalLengths: [0.5, 0.5, 0.25, 0.5, 0.5],
+  });
+  // Equal distances from the throat reach the pink of a long petal
+  // and the turquoise tip of a shorter one.
+  const pink = at(34), teal = at(14);
+  assert.ok(data[pink] > data[pink + 2] && data[pink + 2] > data[pink + 1]);
+  assert.ok(data[teal + 1] > 180 && data[teal + 2] > 180 && data[teal] < 100);
+  assert.ok(data[at(34, 0) + 2] < data[pink + 2] - 20);
+  assert.deepEqual(alphas(), before);
+  assert.deepEqual([...data.slice(0, 4)], [10, 40, 90, 0]);
 });
 
 test("both sprite views are prepared once and reused across successive frames", (t) => {
@@ -206,6 +252,53 @@ test("whole flowers remain opaque at birth and maturity, falling or floating, da
   }
 });
 
+test("the first tap spreads one gradient across five petals without new frame buffers", (t) => {
+  const f = fixture(t);
+  const flower = addFlower(f.sim, 755, 420, true);
+  flower.angle = Math.PI / 2;
+  const draw = () => {
+    const ctx = recorder();
+    f.flowers.draw(ctx, 1);
+    return ctx.draws;
+  };
+  const whole = draw()[0].image;
+  const original = whole.pixels.slice();
+  f.buttons[0].tap(flower.x, flower.y + 10.5);
+  assert.equal(flower.breaking, true);
+  const stats = { ...f.stats };
+  assert.equal(stats.reads, 2, "reuse the original pixel read");
+  const wave = draw()[0].image;
+  assert.equal(wave.base, whole);
+  // A quarter-width tap below a quarter-turned flower is to the right in its texture.
+  assert.ok(Math.abs(wave.mask.x - 3) < 1e-9);
+  assert.ok(Math.abs(wave.mask.y - 0.5) < 1e-9);
+  const start = wave.mask.radius;
+  for (let i = 1; i <= 65; i++) {
+    stepSimulation(f.sim, 1 / 60);
+    const pieces = draw();
+    assert.equal(pieces.length, 5);
+    const expected = i < 57 ? wave : wave.tint;
+    assert.ok(pieces.every(({ image }) => image === expected));
+    assert.deepEqual(f.stats, stats);
+  }
+  assert.ok(wave.mask.radius > start);
+  assert.notDeepEqual(wave.tint.pixels, original);
+  assert.deepEqual(whole.pixels, original);
+
+  // The simulation recycles slots. A new flower starts with the original
+  // texture but can reuse the finished tint after another first tap.
+  flower.active = false;
+  const next = addFlower(f.sim, 730, 430, true);
+  assert.equal(next, flower);
+  next.variant = 0;
+  assert.equal(draw()[0].image, whole);
+  f.buttons[0].click();
+  const second = draw()[0].image;
+  assert.equal(second.tint, wave.tint);
+  assert.equal(second.mask.x, 2, "keyboard activation uses the flower's center");
+  assert.equal(f.stats.writes, stats.writes);
+});
+
 test("clicked flowers begin with opaque petals and fade only as the breakup retires", async (t) => {
   for (const reduced of [false, true]) {
     await t.test(reduced ? "reduced motion" : "normal motion", (t) => {
@@ -213,7 +306,9 @@ test("clicked flowers begin with opaque petals and fade only as the breakup reti
       f.sim.time = 10;
       const flower = addFlower(f.sim, 755, 910);
       flower.appearedAt = f.sim.time;
-      f.flowers.draw(recorder(), 0);
+      const whole = recorder();
+      f.flowers.draw(whole, 0);
+      const original = whole.draws.at(-1).image;
       f.buttons[flower.id].click();
       assert.equal(f.buttons[flower.id].hidden, true);
       const initial = recorder();
@@ -222,6 +317,13 @@ test("clicked flowers begin with opaque petals and fade only as the breakup reti
         initial.draws.map((draw) => draw.alpha),
         [1, 1, 1, 1, 1],
       );
+      const first = initial.draws[0].image;
+      const finished = reduced ? first : first.tint;
+      assert.notDeepEqual(finished.pixels, original.pixels);
+      if (reduced) {
+        assert.equal(first.mask, undefined);
+        assert.equal(f.stats.allocations, 5, "only the final tint requires a canvas");
+      }
       const halfLifetime = reduced ? 0.5 : 2.5;
       for (let i = 0; i < halfLifetime * 60; i++)
         stepSimulation(f.sim, 1 / 60, reduced);
@@ -229,6 +331,7 @@ test("clicked flowers begin with opaque petals and fade only as the breakup reti
         const midway = recorder();
         f.flowers.draw(midway, night);
         assert.equal(midway.draws.length, 5);
+        assert.ok(midway.draws.every(({ image }) => image === finished));
         assert.ok(
           midway.draws.every((draw) => Math.abs(draw.alpha - 0.5) < 1e-9),
         );

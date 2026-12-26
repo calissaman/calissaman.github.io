@@ -4,11 +4,13 @@ import {
   addRipple,
   breakFlower,
   flowerSize,
+  smooth,
 } from "./scene-model.js?v=20260919-128";
 
 export function prepareFlowerImage(
   image,
   createCanvas = () => document.createElement("canvas"),
+  retainPixels,
 ) {
   const canvas = createCanvas();
   canvas.width = image.naturalWidth;
@@ -20,7 +22,86 @@ export function prepareFlowerImage(
     if (pixels.data[alpha] >= 240) pixels.data[alpha] = 255;
   }
   ctx.putImageData(pixels, 0, 0);
+  retainPixels?.(pixels);
   return canvas;
+}
+
+// Distances are measured along each petal, from the throat to its own tip.
+// Preserve the veins and original alpha while moving through pink, pearl and teal.
+const OMBRE = [
+  [0, 255, 242, 222],
+  [0.17, 255, 112, 164],
+  [0.43, 255, 75, 151],
+  [0.55, 255, 153, 201],
+  [0.63, 255, 237, 250],
+  [0.72, 125, 247, 236],
+  [0.87, 12, 218, 208],
+  [1, 0, 164, 163],
+];
+
+export function tintPetals({ data, width }, { crop, origin, edges, petalLengths }) {
+  const [left, top, w, h] = crop;
+  const cx = left + origin[0] * w;
+  const cy = top + origin[1] * h;
+  for (let i = 0; i < data.length; i += 4) {
+    if (!data[i + 3]) continue;
+    const x = (i / 4) % width - cx;
+    const y = Math.floor(i / 4 / width) - cy;
+    let angle = Math.atan2(y, x);
+    if (angle < edges[0]) angle += Math.PI * 2;
+    let petal = 0;
+    while (angle > edges[petal + 1]) petal++;
+    const distance = Math.min(1, Math.sqrt(x * x + y * y) / (w * petalLengths[petal]));
+    let stop = 1;
+    while (distance > OMBRE[stop][0]) stop++;
+    const a = OMBRE[stop - 1], b = OMBRE[stop];
+    const mix = (distance - a[0]) / (b[0] - a[0]);
+    const shade = (data[i] + 2 * data[i + 1] + data[i + 2]) / 4 - 174;
+    for (let c = 0; c < 3; c++) {
+      data[i + c] = a[c + 1] + mix * (b[c + 1] - a[c + 1]) + shade;
+    }
+  }
+}
+
+// Store the point at contact in the rotating flower's own coordinates.
+// The 44px touch target extends well beyond the artwork on small screens.
+function inkOrigin(point, flower, size, sprite) {
+  const [left, top, w, h] = sprite.crop;
+  let [u, v] = sprite.origin;
+  if (point) {
+    const dx = (point.x - flower.x) / size, dy = (point.y - flower.y) / size;
+    const cos = Math.cos(flower.angle), sin = Math.sin(flower.angle);
+    u = clamp(0.5 + dx * cos + dy * sin, 0.12, 0.88);
+    v = clamp(0.5 + (dy * cos - dx * sin) * w / h, 0.12, 0.88);
+  }
+  return {
+    x: left + u * w,
+    y: top + v * h,
+    radius: Math.hypot(Math.max(u, 1 - u) * w, Math.max(v, 1 - v) * h),
+  };
+}
+
+// One ink front travels across the still-connected texture, so the same wave
+// reaches all five moving pieces. The finished texture is shared by every bloom.
+function revealInk(sprite, ink, progress) {
+  const { x, y, radius } = ink;
+  const ctx = ink.ctx;
+  const { width, height } = ctx.canvas;
+  // The solid part of the feathered mask reaches the farthest corner at 0.95s.
+  const outer = radius * smooth(0, 1, progress) / 0.73 + 1;
+  const mask = ctx.createRadialGradient(x, y, 0, x, y, outer);
+  mask.addColorStop(0, "#fff");
+  mask.addColorStop(0.73, "#fff");
+  mask.addColorStop(1, "#fff0");
+  ctx.globalCompositeOperation = "copy";
+  ctx.drawImage(sprite.ombre, 0, 0);
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = mask;
+  ctx.fillRect(0, 0, width, height);
+  // Keep the source alpha along the translucent, scalloped edges.
+  ctx.globalCompositeOperation = "destination-atop";
+  ctx.drawImage(sprite.image, 0, 0);
+  return ctx.canvas;
 }
 
 export function createFlowers({
@@ -33,15 +114,33 @@ export function createFlowers({
   announce,
 }) {
   const preparedSprites = sprites.map((sprite) => {
-    const opaque = prepareFlowerImage(sprite.image);
+    let source;
+    const opaque = prepareFlowerImage(sprite.image, undefined, (pixels) => {
+      source = pixels;
+    });
     const image = document.createElement("canvas");
     image.width = opaque.width;
     image.height = opaque.height;
     const ctx = image.getContext("2d");
     ctx.filter = "contrast(1.12) saturate(1.2)";
     ctx.drawImage(opaque, 0, 0);
-    return { ...sprite, image };
+    // Reuse the pixels already read for the opacity fix. Only pay for the
+    // coloured version once, when this view of the flower is first touched.
+    const prepared = { ...sprite, image, ombre: null };
+    prepared.loadInk = () => {
+      if (prepared.ombre) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      tintPetals(source, sprite);
+      canvas.getContext("2d").putImageData(source, 0, 0);
+      prepared.ombre = canvas;
+      source = null;
+    };
+    return prepared;
   });
+  const inks = new Map();
+  const spriteFor = (flower) => preparedSprites[flower.variant % preparedSprites.length];
   const cancelGestures = [];
   const buttons = [];
   function createButton(flower) {
@@ -52,11 +151,15 @@ export function createFlowers({
     stage.append(button);
     let gesture = null;
     let suppressClick = false;
+    let contact = null;
 
     button.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || gesture || !flower.active || flower.breaking)
         return;
       suppressClick = false;
+      contact = inkOrigin(
+        sourcePoint(event), flower, flowerSize(sim, flower), spriteFor(flower),
+      );
       gesture = {
         id: event.pointerId,
         x: event.clientX,
@@ -108,11 +211,24 @@ export function createFlowers({
         suppressClick = false;
         return;
       }
-      if (!breakFlower(sim, flower, isReduced())) return;
+      const reduced = isReduced();
+      if (!breakFlower(sim, flower, reduced)) return;
+      const sprite = spriteFor(flower);
+      sprite.loadInk();
+      if (!reduced) {
+        const canvas = document.createElement("canvas");
+        canvas.width = sprite.image.width;
+        canvas.height = sprite.image.height;
+        const from = event.detail && contact
+          ? contact
+          : inkOrigin(null, flower, flower.fragmentSize, sprite);
+        inks.set(flower, { ...from, ctx: canvas.getContext("2d") });
+      }
+      contact = null;
       if (document.activeElement === button)
         stage.querySelector(".branch-hotspot").focus({ preventScroll: true });
       button.hidden = true;
-      announce("The trumpet flower separates into five soft petals.");
+      announce("The trumpet flower separates into five soft petals, pink fading to turquoise.");
     });
     button.addEventListener("keydown", (event) => {
       const moves = {
@@ -133,11 +249,11 @@ export function createFlowers({
     return button;
   }
 
-  function paintFlower(ctx, size, sprite) {
+  function paintFlower(ctx, size, sprite, texture = sprite.image) {
     const [x, y, width, height] = sprite.crop;
     const drawnHeight = (size * height) / width;
     ctx.drawImage(
-      sprite.image,
+      texture,
       x,
       y,
       width,
@@ -166,6 +282,7 @@ export function createFlowers({
               ? "falling"
               : "floating";
         if (button.dataset.state !== state) {
+          if (state !== "petals") inks.delete(flower);
           button.dataset.state = state;
           button.hidden = !appeared || flower.breaking;
           button.setAttribute(
@@ -174,7 +291,7 @@ export function createFlowers({
           );
         }
         if (!appeared) continue;
-        const sprite = preparedSprites[flower.variant % preparedSprites.length];
+        const sprite = spriteFor(flower);
         if (button.dataset.view !== sprite.view)
           button.dataset.view = sprite.view;
         ctx.save();
@@ -182,6 +299,13 @@ export function createFlowers({
         ctx.filter = "none";
         if (flower.breaking) {
           const size = flower.fragmentSize;
+          const ink = inks.get(flower);
+          let texture = sprite.ombre || sprite.image;
+          if (ink) {
+            const progress = flower.petals[0].age / 0.95;
+            if (flower.breakReduced || progress >= 1) inks.delete(flower);
+            else texture = revealInk(sprite, ink, progress);
+          }
           for (const petal of flower.petals) {
             if (!petal.active) continue;
             ctx.save();
@@ -203,7 +327,7 @@ export function createFlowers({
             );
             ctx.closePath();
             ctx.clip();
-            paintFlower(ctx, size, sprite);
+            paintFlower(ctx, size, sprite, texture);
             ctx.restore();
           }
         } else {

@@ -21,7 +21,7 @@ import {
   SCENE_LIGHTS,
 } from "./scene-lighting.js?v=20261215-165";
 import { createYellowWindows } from "./yellow-windows.js?v=20261215-165";
-import { createFlowers } from "./scene-flowers.js?v=20261215-166";
+import { createFlowers } from "./scene-flowers.js?v=20261227-170";
 import {
   BLUE_MOON_TRACK,
   MERLION_TRACK,
@@ -298,6 +298,7 @@ export function createScene({ onThemeChange } = {}) {
           view: "front",
           crop: [8, 8, 240, 240],
           origin: [232 / 480, 300 / 480],
+          petalLengths: [0.61, 0.53, 0.42, 0.38, 0.53],
           edges: [-2.16, -0.78, 0.2, 1.58, 2.95, Math.PI * 2 - 2.16],
         },
         {
@@ -305,7 +306,10 @@ export function createScene({ onThemeChange } = {}) {
           view: "side",
           crop: [0, 0, 256, 256],
           origin: [0.57, 0.5],
-          edges: [-2.7, -1.1, 0.2, 1.3, 2.9, Math.PI * 2 - 2.7],
+          // Share the long trumpet between the two lower petals so both
+          // pieces retain a readable pink-to-turquoise edge at phone size.
+          petalLengths: [0.43, 0.4, 0.48, 0.34, 0.4],
+          edges: [-2.55, -1.1, 0.2, 1.3, 2.36, Math.PI * 2 - 2.55],
         },
       ].filter((sprite) => sprite.image);
       if (sprites.length) {
