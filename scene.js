@@ -14,14 +14,14 @@ import {
 import {
   createRenderer,
   drawWaterFallback,
-} from "./scene-renderer.js?v=20261226-169";
+} from "./scene-renderer.js?v=20261227-171";
 import {
   createSceneLighting,
   lightButtonRect,
   SCENE_LIGHTS,
 } from "./scene-lighting.js?v=20261215-165";
 import { createYellowWindows } from "./yellow-windows.js?v=20261215-165";
-import { createFlowers } from "./scene-flowers.js?v=20261227-170";
+import { createFlowers } from "./scene-flowers.js?v=20261227-171";
 import {
   BLUE_MOON_TRACK,
   MERLION_TRACK,
@@ -40,7 +40,7 @@ import {
   createDaylightEffects,
   daylightAt,
 } from "./daylight-effects.js?v=20261226-169";
-import { createAfterRain } from "./after-rain.js?v=20261226-169";
+import { createAfterRain } from "./after-rain.js?v=20261227-171";
 import { createWaterSurface } from "./water-surface.js?v=20261226-169";
 import { createSceneResolution } from "./scene-resolution.js?v=20260913-40";
 import {
@@ -306,8 +306,7 @@ export function createScene({ onThemeChange } = {}) {
           view: "side",
           crop: [0, 0, 256, 256],
           origin: [0.57, 0.5],
-          // Share the long trumpet between the two lower petals so both
-          // pieces retain a readable pink-to-turquoise edge at phone size.
+          // Used for the detached pieces only if the open flower failed to load.
           petalLengths: [0.43, 0.4, 0.48, 0.34, 0.4],
           edges: [-2.55, -1.1, 0.2, 1.3, 2.36, Math.PI * 2 - 2.55],
         },

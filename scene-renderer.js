@@ -128,16 +128,23 @@ void main(){
  }else{
   color=street(q);
  }
- float glint=pow(max(0.,sin(p.y*275.+sin(p.x*18.+clock*.18)*1.4+clock*1.1)),14.);
- float shimmer=glint*(.4+.6*pow(.5+.5*sin(p.x*31.-clock*.7),2.))*motion;
- float swell=sin(p.y*91.+sin(p.x*9.)+clock*.65)*sin(p.x*17.-clock*.32);
- color+=vec3(.008,.018,.022)*swell*extension*motion;
- color+=mix(vec3(.04,.065,.06),vec3(.075,.1,.115),extension)*shimmer*surface;
+ // Small crossing waves modulate the reflected photograph. Only the lit
+ // parts of a wave can flare, and the lamp or sky supplies the colour.
+ float swell=sin(p.y*149.+p.x*13.-clock*.92);
+ float facet=sin(p.y*511.+1.8*swell+sin(p.x*49.+clock*.83)+clock*1.66+waveSurface.y*6.);
+ float crossWave=sin(p.y*319.-p.x*85.+1.3*facet-clock*1.12);
+ float facing=smoothstep(.32,1.,.66*facet+.34*crossWave);
+ float incident=smoothstep(.12,.55,dot(color,vec3(.32,.55,.13)));
+ vec3 shine=mix(color,vec3(1.),.32);
+ float exposure=mix(.4,1.26,night)*incident*surface*motion;
+ color+=(1.-color)*shine*(facing-.09)*exposure;
+ color+=vec3(.008,.014,.017)*swell*extension*motion;
  float slopeLight=dot(waveSurface.xy,vec2(-.65,-1.));
  float crest=pow(max(0.,slopeLight),.62)*smoothstep(.006,.025,abs(slopeLight));
  float trough=pow(max(0.,-slopeLight),.62)*smoothstep(.006,.025,abs(slopeLight));
- color*=1.-min(.2,trough*.85)*surface;
- color+=mix(vec3(.7,.79,.72),vec3(.65,.77,.82),night)*crest*.8*surface;
+ color*=1.-min(.31,trough*1.25)*surface;
+ // A passing ridge bends the same reflected light as the surrounding water.
+ color+=(1.-color)*mix(shine,vec3(.88,.86,.76),.42)*crest*1.24*surface;
  color+=(1.-color)*vec3(${DAYLIGHT_WATER_TINT.join(",")})*daylight*surface;
  gl_FragColor=vec4(color,1.);
 }`;

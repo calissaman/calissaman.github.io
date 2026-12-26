@@ -135,6 +135,8 @@ function recorder() {
     scale() {},
     beginPath() {},
     moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
     arc() {},
     closePath() {},
     clip() {},
@@ -358,4 +360,24 @@ test("night mode preserves the solid flower's petal colours while falling and fl
     assert.equal(night.draws.at(-1).alpha, 1);
     assert.equal(day.draws.at(-1).alpha, 1);
   }
+});
+
+test("side-on trumpets open into five curved lobes with the same wash as the front view", (t) => {
+  const f = fixture(t);
+  const front = addFlower(f.sim, 420, 350, true);
+  const side = addFlower(f.sim, 880, 360, true);
+  const initial = recorder();
+  f.flowers.draw(initial, 1);
+  assert.notEqual(initial.draws[0].image, initial.draws[1].image);
+  f.buttons[side.id].tap(side.x, side.y);
+  f.buttons[front.id].tap(front.x, front.y);
+  for (let i = 0; i < 70; i++) stepSimulation(f.sim, 1 / 60);
+  const pieces = recorder();
+  let curves = 0;
+  pieces.quadraticCurveTo = () => { curves++; };
+  f.flowers.draw(pieces, 1);
+  assert.equal(pieces.draws.length, 10);
+  assert.equal(new Set(pieces.draws.map(({ image }) => image)).size, 1);
+  assert.ok(curves >= 10);
+  assert.equal(f.stats.writes, 3, "only one extra pixel buffer for both views");
 });

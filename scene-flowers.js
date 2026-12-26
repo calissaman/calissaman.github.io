@@ -26,19 +26,9 @@ export function prepareFlowerImage(
   return canvas;
 }
 
-// Distances are measured along each petal, from the throat to its own tip.
-// Preserve the veins and original alpha while moving through pink, pearl and teal.
-const OMBRE = [
-  [0, 255, 242, 222],
-  [0.17, 255, 112, 164],
-  [0.43, 255, 75, 151],
-  [0.55, 255, 153, 201],
-  [0.63, 255, 237, 250],
-  [0.72, 125, 247, 236],
-  [0.87, 12, 218, 208],
-  [1, 0, 164, 163],
-];
-
+// The photographed folds stay visible under a wash of colour. Let the dye
+// reach farther down one side of each lobe instead of drawing concentric bands.
+const LEAN = [-0.21, 0.15, -0.13, -0.22, 0.19];
 export function tintPetals({ data, width }, { crop, origin, edges, petalLengths }) {
   const [left, top, w, h] = crop;
   const cx = left + origin[0] * w;
@@ -51,16 +41,56 @@ export function tintPetals({ data, width }, { crop, origin, edges, petalLengths 
     if (angle < edges[0]) angle += Math.PI * 2;
     let petal = 0;
     while (angle > edges[petal + 1]) petal++;
-    const distance = Math.min(1, Math.sqrt(x * x + y * y) / (w * petalLengths[petal]));
-    let stop = 1;
-    while (distance > OMBRE[stop][0]) stop++;
-    const a = OMBRE[stop - 1], b = OMBRE[stop];
-    const mix = (distance - a[0]) / (b[0] - a[0]);
-    const shade = (data[i] + 2 * data[i + 1] + data[i + 2]) / 4 - 174;
-    for (let c = 0; c < 3; c++) {
-      data[i + c] = a[c + 1] + mix * (b[c + 1] - a[c + 1]) + shade;
-    }
+    const across = (angle - edges[petal]) / (edges[petal + 1] - edges[petal]) - 0.5;
+    const distance = Math.sqrt(x * x + y * y) / (w * petalLengths[petal]);
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const shade = (r + 2 * g + b) / 4 - 174;
+    const drift = LEAN[petal] * across * 2 + 0.065 * Math.sin(4 * angle + distance);
+    const dye = smooth(0.37, 0.99, distance * (1 + drift) + shade * 0.0016);
+    const rose = 1 - dye;
+    // A little lavender where the washes overlap keeps the midtones luminous.
+    data[i] = (0.64 * r + 102) * rose + (66 + shade) * dye;
+    data[i + 1] = (0.8 * g + 18) * rose + (191 + shade) * dye;
+    data[i + 2] = (0.78 * b + 43) * rose + (181 + shade) * dye + 40 * rose * dye;
   }
+}
+
+// The five clefts in the open corolla have different widths. Taper the
+// detached bases into soft curves, keeping the photographed outer margins.
+const TURN = [0.41, -0.27, 0.56, -0.47, 0.29];
+function clipPetal(ctx, sprite, petal, size, reduced) {
+  const i = petal.index;
+  const a = sprite.edges[i], b = sprite.edges[i + 1];
+  const mid = (a + b) / 2;
+  const length = size * sprite.petalLengths[i];
+  const x = (sprite.origin[0] - 0.5) * size;
+  const y = (sprite.origin[1] - 0.5) * size * sprite.crop[3] / sprite.crop[2];
+  const fx = x + length * 0.62 * Math.cos(mid);
+  const fy = y + length * 0.62 * Math.sin(mid);
+  const open = reduced ? 1 : smooth(0, 0.5, petal.age);
+  if (!reduced) {
+    const turn = TURN[i] * (smooth(0, 1.9, petal.age) +
+      0.34 * Math.sin(petal.age * 1.7 + i) * open);
+    ctx.translate(fx, fy);
+    ctx.rotate(turn);
+    ctx.translate(-fx, -fy);
+  }
+  const ax = Math.cos(a), ay = Math.sin(a);
+  const bx = Math.cos(b), by = Math.sin(b);
+  const root = length * open;
+  ctx.beginPath();
+  ctx.moveTo(x + root * ax * 0.44, y + root * ay * 0.44);
+  const outer = size * (1 - open) + length * 1.06 * open;
+  const inset = 0.14 * open;
+  ctx.quadraticCurveTo(x + ax * length * 0.72, y + ay * length * 0.72,
+    x + Math.cos(a + inset) * outer, y + Math.sin(a + inset) * outer);
+  ctx.arc(x, y, outer, a + inset, b - inset);
+  ctx.quadraticCurveTo(x + bx * length * 0.72, y + by * length * 0.72,
+    x + root * bx * 0.44, y + root * by * 0.44);
+  ctx.quadraticCurveTo(x + root * Math.cos(mid) * 0.04,
+    y + root * Math.sin(mid) * 0.04, x + root * ax * 0.44, y + root * ay * 0.44);
+  ctx.closePath();
+  ctx.clip();
 }
 
 // Store the point at contact in the rotating flower's own coordinates.
@@ -87,6 +117,19 @@ function revealInk(sprite, ink, progress) {
   const { x, y, radius } = ink;
   const ctx = ink.ctx;
   const { width, height } = ctx.canvas;
+  // A side-on trumpet opens as it falls. Unfold the face before separating
+  // the lobes, so the stem never becomes a pair of thin triangular fragments.
+  if (ink.side && progress < 0.19) {
+    const open = smooth(0, 0.19, progress);
+    ctx.globalCompositeOperation = "copy";
+    ctx.globalAlpha = 1 - open;
+    ctx.drawImage(ink.side, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = open;
+    ctx.drawImage(sprite.image, 0, 0);
+    ctx.globalAlpha = 1;
+    return ctx.canvas;
+  }
   // The solid part of the feathered mask reaches the farthest corner at 0.95s.
   const outer = radius * smooth(0, 1, progress) / 0.73 + 1;
   const mask = ctx.createRadialGradient(x, y, 0, x, y, outer);
@@ -113,10 +156,11 @@ export function createFlowers({
   isReduced,
   announce,
 }) {
+  const face = sprites.find((sprite) => sprite.view === "front") || sprites[0];
   const preparedSprites = sprites.map((sprite) => {
     let source;
     const opaque = prepareFlowerImage(sprite.image, undefined, (pixels) => {
-      source = pixels;
+      if (sprite === face) source = pixels;
     });
     const image = document.createElement("canvas");
     image.width = opaque.width;
@@ -124,8 +168,9 @@ export function createFlowers({
     const ctx = image.getContext("2d");
     ctx.filter = "contrast(1.12) saturate(1.2)";
     ctx.drawImage(opaque, 0, 0);
-    // Reuse the pixels already read for the opacity fix. Only pay for the
-    // coloured version once, when this view of the flower is first touched.
+    if (sprite !== face) return { ...sprite, image };
+    // Reuse the pixels already read for the opacity fix. Both views share
+    // the opened flower's texture once the petals separate.
     const prepared = { ...sprite, image, ombre: null };
     prepared.loadInk = () => {
       if (prepared.ombre) return;
@@ -139,6 +184,7 @@ export function createFlowers({
     };
     return prepared;
   });
+  const corolla = preparedSprites[sprites.indexOf(face)];
   const inks = new Map();
   const spriteFor = (flower) => preparedSprites[flower.variant % preparedSprites.length];
   const cancelGestures = [];
@@ -158,7 +204,7 @@ export function createFlowers({
         return;
       suppressClick = false;
       contact = inkOrigin(
-        sourcePoint(event), flower, flowerSize(sim, flower), spriteFor(flower),
+        sourcePoint(event), flower, flowerSize(sim, flower), corolla,
       );
       gesture = {
         id: event.pointerId,
@@ -213,7 +259,7 @@ export function createFlowers({
       }
       const reduced = isReduced();
       if (!breakFlower(sim, flower, reduced)) return;
-      const sprite = spriteFor(flower);
+      const sprite = corolla;
       sprite.loadInk();
       if (!reduced) {
         const canvas = document.createElement("canvas");
@@ -222,7 +268,9 @@ export function createFlowers({
         const from = event.detail && contact
           ? contact
           : inkOrigin(null, flower, flower.fragmentSize, sprite);
-        inks.set(flower, { ...from, ctx: canvas.getContext("2d") });
+        const whole = spriteFor(flower);
+        const side = whole === sprite ? null : whole.image;
+        inks.set(flower, { ...from, side, ctx: canvas.getContext("2d") });
       }
       contact = null;
       if (document.activeElement === button)
@@ -291,7 +339,7 @@ export function createFlowers({
           );
         }
         if (!appeared) continue;
-        const sprite = spriteFor(flower);
+        const sprite = flower.breaking ? corolla : spriteFor(flower);
         if (button.dataset.view !== sprite.view)
           button.dataset.view = sprite.view;
         ctx.save();
@@ -312,21 +360,7 @@ export function createFlowers({
             ctx.translate(petal.x, petal.y);
             ctx.rotate(petal.angle);
             ctx.globalAlpha = petal.opacity;
-            ctx.beginPath();
-            const originX = (sprite.origin[0] - 0.5) * size;
-            const originY =
-              ((sprite.origin[1] - 0.5) * size * sprite.crop[3]) /
-              sprite.crop[2];
-            ctx.moveTo(originX, originY);
-            ctx.arc(
-              originX,
-              originY,
-              size * 2,
-              sprite.edges[petal.index],
-              sprite.edges[petal.index + 1],
-            );
-            ctx.closePath();
-            ctx.clip();
+            clipPetal(ctx, sprite, petal, size, flower.breakReduced);
             paintFlower(ctx, size, sprite, texture);
             ctx.restore();
           }

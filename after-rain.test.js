@@ -5,7 +5,7 @@ import {
 } from "./scene-model.js";
 import { createWaterSurface } from "./water-surface.js";
 import {
-  createPetalDrift, overWater, petalAt, reflectionSlope, starlightAt, waveRadius,
+  createPetalDrift, overWater, petalAt, reflectionSlope, lightPoolsAt, waveLight, waveRadius,
 } from "./after-rain.js";
 
 test("a petal touches the canal once and the same ripple slot can serve a later tap", () => {
@@ -95,20 +95,20 @@ test("the wave follows the solver speed across portrait, desktop and HD", () => 
   }
 });
 
-test("untouched water has a visible handover between rings, with stronger light at night", () => {
+test("untouched water has overlapping patches of reflected light, with stronger light at night", () => {
   const layout = sceneLayout(1536, 1024);
   const field = { top: 780, spanHeight: 244 };
   const sides = new Set();
   for (let i = 0; i < 6000; i++) {
     const time = i / 30;
-    const day = starlightAt(time, 0, layout, field);
-    const night = starlightAt(time, 1, layout, field);
-    assert.ok(night.rings.length <= 2);
-    assert.ok(night.rings.some((r) => r.strength > 0.26));
-    night.rings.forEach(({ x, y, age, strength }, j) => {
+    const day = lightPoolsAt(time, 0, layout, field);
+    const night = lightPoolsAt(time, 1, layout, field);
+    assert.ok(night.length <= 2);
+    assert.ok(night.some((r) => r.strength > 0.26));
+    night.forEach(({ x, y, strength }, j) => {
       sides.add(x > 768 ? "blue" : "green");
-      const d = day.rings[j];
-      assert.deepEqual([x, y, age], [d.x, d.y, d.age]);
+      const d = day[j];
+      assert.deepEqual([x, y], [d.x, d.y]);
       assert.ok(strength >= d.strength * 2 && strength < 1);
       assert.ok(overWater(x, y, 16, 8));
     });
@@ -123,8 +123,8 @@ test("the night shimmer stays within the canal on portrait, landscape and HD scr
     const surface = createWaterSurface();
     surface.resize({ width, height, layout });
     for (let time = 0; time < 80; time += 0.2) {
-      const { rings } = starlightAt(time, 1, layout, surface.frame);
-      for (const { x, y } of rings) {
+      const pools = lightPoolsAt(time, 1, layout, surface.frame);
+      for (const { x, y } of pools) {
         assert.ok(inWaterSurface(x, y));
         const px = layout.x + x * layout.scale;
         const py = layout.y + y * layout.scale;
@@ -144,4 +144,20 @@ test("the fast water check agrees with all four corners across the banks and ext
       }
     }
   }
+});
+
+test("reflected light rolls across the surface smoothly and responds to wave slope", () => {
+  let peak = 0, low = 1, previous = 0, response = 0;
+  for (let frame = 0; frame < 1200; frame++) {
+    const time = frame / 60;
+    const glint = waveLight(531, 901, time, 1.9, 0);
+    assert.ok(glint >= 0 && glint <= 1);
+    if (frame) assert.ok(Math.abs(glint - previous) < 0.08);
+    peak = Math.max(peak, glint);
+    low = Math.min(low, glint);
+    previous = glint;
+    response += Math.abs(glint - waveLight(531, 901, time, 1.9, 0.15));
+  }
+  assert.ok(peak > 0.65 && low < 0.05);
+  assert.ok(response > 60);
 });

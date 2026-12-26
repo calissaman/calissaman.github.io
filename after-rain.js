@@ -1,4 +1,4 @@
-import { SCENE, WATER, addRipple, clamp, inWaterSurface, shoreline, smooth } from "./scene-model.js?v=20260919-128";
+import { SCENE, WATER, addRipple, inWaterSurface, shoreline, smooth } from "./scene-model.js?v=20260919-128";
 
 const TAU = 2 * Math.PI;
 
@@ -124,36 +124,22 @@ function drawPetal(ctx, p, index, night) {
   ctx.restore();
 }
 
-// Prepaint the soft halo and the much rarer four-point reflection.
-function makeHighlight(star, color) {
+// A reflection is a thin patch of light on a wave face. Its soft edges
+// taper along the water, even when the scene is scaled down to a phone.
+function makeHighlight(color) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 96;
+  canvas.width = 64;
+  canvas.height = 16;
   const ctx = canvas.getContext("2d");
-  ctx.translate(48, 48);
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 46);
-  glow.addColorStop(0, "#ffffff");
-  glow.addColorStop(star ? 0.05 : 0.16, "#fffde8");
-  glow.addColorStop(star ? 0.15 : 0.32, color + "ac");
-  glow.addColorStop(0.46, color + "39");
+  ctx.translate(32, 8);
+  ctx.scale(1, 0.25);
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 32);
+  glow.addColorStop(0, color);
+  glow.addColorStop(0.29, color + "da");
+  glow.addColorStop(0.65, color + "6a");
   glow.addColorStop(1, color + "00");
   ctx.fillStyle = glow;
-  ctx.fillRect(-48, -48, 96, 96);
-  if (star) {
-    const ray = ctx.createLinearGradient(0, 0, 46, 0);
-    ray.addColorStop(0, "#ffffff");
-    ray.addColorStop(0.32, "#fffef5c8");
-    ray.addColorStop(1, "#fffef500");
-    ctx.fillStyle = ray;
-    for (let i = 0; i < 4; i++) {
-      ctx.beginPath();
-      ctx.moveTo(0, -5);
-      ctx.bezierCurveTo(4, -1.4, 11, -1.2, 46, -0.45);
-      ctx.lineTo(46, 0.45);
-      ctx.bezierCurveTo(11, 1.2, 4, 1.4, 0, 5);
-      ctx.fill();
-      ctx.rotate(Math.PI / 2);
-    }
-  }
+  ctx.fillRect(-32, -32, 64, 64);
   return canvas;
 }
 
@@ -194,28 +180,21 @@ function reflections() {
     seed = (1664525 * seed + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  // Narrow, broken paths under the lamps, widening toward the viewer.
-  for (const source of [345, 508, 649, 881, 1094]) {
-    for (let n = 0; n < 75; n++) {
-      const depth = 38 + 225 * random();
-      const x = source + (random() + random() - 1) * (18 + 0.46 * depth);
+  // The warm columns line up with the lamps. Blue and rose reflections
+  // sit under the shutters and the doorway. Each widens toward the viewer.
+  for (const [source, tint] of [
+    [345, 0], [508, 0], [649, 0], [808, 1], [962, 2], [1094, 0], [1164, 2],
+  ]) {
+    for (let n = 0; n < 65; n++) {
+      const depth = 38 + 292 * random();
+      const x = source + (random() + random() - 1) * (18 + 0.34 * depth);
       const y = shoreline(source) + depth;
-      if (overWater(x, y, 17, 10)) {
-        points.push({ x, y, phase: TAU * random(), speed: 0.8 + random(),
-          size: 5 + 12 * random(), star: n % 11 === 0 });
+      if (overWater(x, y, 18, 6)) {
+        points.push({ x, y, tint, phase: TAU * random(), size: 5 + 19 * random() });
       }
     }
   }
-  const stars = Array.from({ length: 192 }, (_, i) => ({
-    x: 330 + 893 * random(),
-    offset: (random() + random() - 1) * 53,
-    phase: random() * TAU,
-    speed: 1.1 + random() * 2.1,
-    size: i % 7 ? 3 + random() * 7 : 11 + random() * 8,
-    ray: i % 7 === 0,
-    gold: i % 4 === 0,
-  }));
-  return { points, stars };
+  return points;
 }
 
 export function waveRadius(age, field, scale) {
@@ -225,78 +204,30 @@ export function waveRadius(age, field, scale) {
   return 6 + speed * age / (1 + 0.27 * age);
 }
 
-const N = 96;
-const circle = Array.from({ length: N + 1 }, (_, i) => {
-  const a = TAU * i / N;
-  return { x: Math.cos(a), y: Math.sin(a), a };
+// The normal map already bends the reflected image. On contact, only the
+// facets facing a light catch an extra glint. Leave the rest of the wave dark.
+const facets = Array.from({ length: 80 }, (_, i) => {
+  const a = TAU * i / 80;
+  return { x: Math.cos(a), y: Math.sin(a), phase: a * 7 };
 });
 
 function drawCrest(ctx, r, radius, age, strength, light, scale, band) {
-  const weight = Math.max(1, 0.76 / scale);
-  const phase = r.x * 0.07 + age * 1.8 + band;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  // The two faces of a wave catch different amounts of light. Interrupt
-  // the contour at the bank and where it turns away from the light.
-  const face = new Path2D(), rim = new Path2D();
-  let onFace = false, onRim = false;
-  for (const { x: dx, y: dy, a } of circle) {
-    const crest = Math.sin(a * 5 + phase) + 0.58 * Math.sin(a * 11 - phase * 1.4);
-    const x = r.x + (radius + crest * 1.8) * dx;
-    const y = r.y + radius * 0.27 * dy + Math.sin(0.12 * x + phase) * 0.95 + crest * 0.65;
-    if (!overWater(x, y, 3 * weight, 3 * weight)) {
-      onFace = onRim = false;
-      continue;
-    }
-    if (onFace) face.lineTo(x, y);
-    else face.moveTo(x, y);
-    onFace = crest > -1.06;
-    if (onRim) rim.lineTo(x, y);
-    else rim.moveTo(x, y);
-    onRim = crest > 0.34;
-    // The glancing edges break into horizontal streaks and flecks.
-    const gleam = strength * smooth(0.24, 1.4, crest) * Math.abs(dy);
-    if (gleam > 0.04 && overWater(x, y, 16 * weight, 7 * weight)) {
-      const scatter = Math.sin(a * 35 + phase);
-      const offset = scatter * weight;
-      shine(ctx, light.soft, x, y, (24 + 8 * scatter) * weight, 6 * weight, gleam * 0.6);
-      shine(ctx, light.soft, x + 4 * offset, y + 4 * offset, 9 * weight, 4 * weight, gleam);
-    }
-  }
-  ctx.globalAlpha = strength;
-  ctx.strokeStyle = "#06223753";
-  ctx.lineWidth = 3.1 * weight;
-  ctx.stroke(face);
-  ctx.strokeStyle = light.edge;
-  ctx.lineWidth = 0.94 * weight;
-  ctx.stroke(face);
-  ctx.strokeStyle = "#fffff5";
-  ctx.lineWidth = 1.28 * weight;
-  ctx.stroke(rim);
-  // Small travelling pinpoints on opposing sides of the leading wave.
-  if (band === 0) {
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2.4 + phase * 0.14;
-      const x = r.x + radius * Math.cos(a);
-      const y = r.y + radius * 0.27 * Math.sin(a);
-      const flash = Math.max(0, Math.sin(age * 4.2 + 2.5 * i));
-      const size = (17 + 41 * flash ** 3) * Math.max(1, 0.69 / scale);
-      if (!overWater(x, y, size * 0.55, size * 0.42)) continue;
-      shine(ctx, light.star, x, y, size, size * 0.84, strength * flash);
-      shine(ctx, light.soft, x, y, size, 5 * weight, strength * flash);
-    }
+  const weight = Math.max(1, 0.58 / scale);
+  const phase = r.x * 0.07 + age * 1.45 + band;
+  for (const facet of facets) {
+    const facing = Math.sin(facet.phase + phase) +
+      0.6 * Math.sin(facet.phase * 2.43 - phase * 1.4);
+    const gleam = strength * smooth(-0.4, 1.5, facing) * Math.abs(facet.y);
+    if (gleam < 0.05) continue;
+    const x = r.x + (radius + facing * 1.6) * facet.x;
+    const y = r.y + radius * 0.37 * facet.y + 1.1 * Math.sin(0.12 * x + phase);
+    const width = Math.min(21, 4 + radius * 0.12) * weight;
+    if (!overWater(x, y, width * 0.5, 2 * weight)) continue;
+    shine(ctx, light, x, y, width, 3.3 * weight, gleam * 0.9);
   }
 }
 
-// A shallow arc through the reflections, clear of the banks and the centre label.
-// On phones the extra depth places the stars below the brightest window reflections.
-function streamY(x, time, depth) {
-  return 916 + 0.069 * (x - 740) + depth +
-    22 * Math.sin((x - 315) * 0.011 + 0.42 * Math.sin(time * 0.48)) +
-    6 * Math.sin(x * 0.021 - time * 0.73);
-}
-
-export function starlightAt(time, night, layout, field) {
+export function lightPoolsAt(time, night, layout, field) {
   const bottom = (field.top + field.spanHeight - layout.y) / layout.scale;
   const depth = 137 * smooth(1050, 1570, bottom);
   const darkness = smooth(0.08, 0.97, night);
@@ -304,7 +235,7 @@ export function starlightAt(time, night, layout, field) {
   // Derive them from scene time alone so they never consume a flower or tap slot.
   const beat = (time + 2.6) / 4.4;
   const cycle = Math.floor(beat);
-  const rings = [];
+  const pools = [];
   for (let offset = 0; offset <= 1; offset++) {
     const age = (beat - cycle + offset) * 4.4;
     if (age >= 6.4) continue;
@@ -313,9 +244,9 @@ export function starlightAt(time, night, layout, field) {
       23 * Math.sin(2.36 * index);
     const y = (index % 2 ? 949 : 918) + depth + 7 * Math.cos(1.7 * index);
     const strength = smooth(0, 1.45, age) * (1 - smooth(3.5, 6.4, age));
-    rings.push({ x, y, age, strength: strength * (0.43 + 0.49 * darkness) });
+    pools.push({ x, y, strength: strength * (0.43 + 0.49 * darkness) });
   }
-  return { rings, darkness, depth };
+  return pools;
 }
 
 function clearOfLabel(label, x, y) {
@@ -324,72 +255,45 @@ function clearOfLabel(label, x, y) {
   return 0.06 + 0.94 * smooth(-6, 26, margin);
 }
 
-function drawStarlight(ctx, sim, view, warm, pearl, stars, isLanding) {
-  const { night, layout, waterField: field, label } = view;
-  const t = sim.time;
-  const { rings, darkness, depth } = starlightAt(t, night, layout, field);
-  const size = Math.max(1, 0.68 / layout.scale);
-  // Give the nearest touch visual priority as its own rings expand.
-  for (let serial = Math.max(0, sim.rippleCursor - 4); serial < sim.rippleCursor; serial++) {
-    const r = sim.ripples[serial % sim.ripples.length];
-    if (!r.active || r.age >= 2.6) continue;
-    for (const ring of rings) {
-      const distance = Math.hypot(r.x - ring.x, (r.y - ring.y) * 2);
-      const nearby = 1 - smooth(120, 350, distance);
-      const envelope = smooth(0, 0.22, r.age) * (1 - smooth(1.2, 2.6, r.age));
-      ring.strength *= 1 - nearby * envelope * (isLanding(serial) ? 0.45 : 0.9);
-    }
-  }
-  for (const ring of rings) {
-    for (let band = 0; band < 3; band++) {
-      const age = ring.age - band * 0.93;
-      const power = ring.strength * smooth(0, 0.7, age) * (1 - smooth(2.7, 5.1, age));
-      if (power < 0.025) continue;
-      const radius = (14 + 186 * (1 - Math.exp(-0.38 * age))) *
-        (0.79 + 0.21 * darkness) * (1 - band * 0.18);
-      drawCrest(ctx, ring, radius, age, power, pearl, layout.scale, band);
-    }
-  }
+// Nearby wave faces brighten together. The shorter cross-wave breaks a
+// long reflection into uneven lengths, with no isolated star-shaped flares.
+export function waveLight(x, y, time, phase, slope) {
+  const swell = Math.sin(y * 0.148 + x * 0.009 - time * 0.92);
+  const crest = Math.sin(y * 0.262 + x * 0.005 + 1.25 * time +
+    0.9 * swell + slope * 5 + 0.42 * Math.sin(phase));
+  const cross = Math.sin(x * 0.052 + y * 0.37 - time * 1.41 + phase);
+  return smooth(0.34, 1, crest) * (0.48 + 0.45 * cross) * (0.8 + 0.2 * swell);
+}
 
-  // A moving glint lights a path through the smaller reflections at night.
-  const progress = ((t + 1.55) % 8.8) / 4.9;
-  const head = 358 + 838 * progress;
-  const glow = darkness * smooth(0, 0.14, progress) * (1 - smooth(0.86, 1, progress));
-  for (const star of stars) {
-    const x = star.x + 5 * Math.sin(t * 0.57 + star.phase);
-    const y = streamY(x, t, depth) + star.offset;
-    const pulse = 0.5 + 0.5 * Math.sin(t * star.speed + star.phase);
-    const flicker = pulse * pulse * pulse * pulse;
-    const wake = glow * (1 - smooth(0, 123, Math.abs(head - 45 - x)));
-    const alpha = ((0.32 + 0.68 * darkness) * (0.12 + 0.86 * flicker) + wake * 0.45) *
-      clearOfLabel(label, x, y);
-    if (alpha < 0.1) continue;
-    const slope = reflectionSlope(field, layout, x, y);
-    const w = size * star.size * (1 + 0.34 * wake + clamp(slope, -0.24, 0.35));
-    const light = star.gold ? warm : pearl;
-    const starWidth = star.ray ? w * (1 + flicker * 1.7) : w;
-    if (!overWater(x, y, starWidth * 0.57, starWidth * 0.47)) continue;
-    shine(ctx, light.soft, x, y, w, w * 0.73, Math.min(1, alpha));
-    if (star.ray) {
-      shine(ctx, light.star, x, y, starWidth, starWidth * 0.82, Math.min(1, alpha) * darkness);
+function drawReflections(ctx, points, lights, time, view) {
+  const { night, layout, waterField, label } = view;
+  const pools = lightPoolsAt(time, night, layout, waterField);
+  const weight = Math.max(1, 0.64 / layout.scale);
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  for (const g of points) {
+    const slope = reflectionSlope(waterField, layout, g.x, g.y);
+    const flash = waveLight(g.x, g.y, time, g.phase, slope);
+    if (flash < 0.035) continue;
+    const x = g.x + 4.1 * Math.sin(time * 1.1 + g.y * 0.21) + 5 * slope;
+    const y = g.y + 1.3 * Math.sin(time * 0.8 + g.x * 0.04) + 2 * slope;
+    const w = g.size * (0.58 + 0.72 * flash) * Math.sqrt(weight);
+    if (!overWater(x, y, w * 0.5, weight * 2)) continue;
+    let intensity = 0.27 + 0.39 * night;
+    for (const pool of pools) {
+      const dx = (x - pool.x) / 172, dy = (y - pool.y) / 88;
+      intensity += pool.strength * (1 - smooth(0, 1, dx * dx + dy * dy)) * 0.5;
+    }
+    const fade = (1 - smooth(1032, 1200, y)) * clearOfLabel(label, x, y);
+    const light = night < 0.5 ? lights[3] : lights[g.tint];
+    const alpha = flash * intensity * fade;
+    shine(ctx, light, x, y, w, (1.8 + 2.6 * flash) * weight, alpha);
+    // The most luminous fragments pick up a little reflected haze.
+    if (alpha > 0.4 && overWater(x, y, w, weight * 6)) {
+      shine(ctx, light, x, y, w * 2, weight * 12, (alpha - 0.4) * 0.35);
     }
   }
-  if (glow > 0.01) {
-    for (let i = 22; i >= 0; i--) {
-      const x = head - i * 4;
-      const y = streamY(x, t, depth) + Math.sin(x * 0.28 + t) * i * 0.15;
-      if (!overWater(x, y, 10 * size, 4 * size)) continue;
-      const fade = clearOfLabel(label, x, y) * (1 - i / 23) ** 2;
-      shine(ctx, pearl.soft, x, y, 17 * size, 5 * size, glow * fade);
-    }
-    const y = streamY(head, t, depth);
-    const w = Math.min(size * (54 + 10 * Math.sin(t * 4)), 1.72 * (y - shoreline(head) - 31));
-    if (w > 0 && overWater(head, y, w / 2, w / 2)) {
-      const intensity = glow * clearOfLabel(label, head, y);
-      shine(ctx, pearl.star, head, y, w, w, intensity);
-      shine(ctx, pearl.soft, head, y, w, 7 * size, intensity);
-    }
-  }
+  ctx.restore();
 }
 
 export function createPetalDrift(sim) {
@@ -417,17 +321,8 @@ export function createPetalDrift(sim) {
 }
 
 export function createAfterRain(sim) {
-  const warm = {
-    star: makeHighlight(true, "#ffc378"),
-    soft: makeHighlight(false, "#ffbc64"),
-    edge: "#ffe1a9bc",
-  };
-  const pearl = {
-    star: makeHighlight(true, "#bcedff"),
-    soft: makeHighlight(false, "#d6fcff"),
-    edge: "#e0faffba",
-  };
-  const { points: glints, stars } = reflections();
+  const lights = ["#ffdfac", "#ffb69c", "#addafa", "#fffee1"].map(makeHighlight);
+  const glints = reflections();
   const fall = createPetalDrift(sim);
 
   function draw(ctx, view) {
@@ -436,26 +331,9 @@ export function createAfterRain(sim) {
     if (reduced) return;
     const t = sim.time;
     drawBreeze(ctx, t, night);
-    const light = night > 0.5 ? warm : pearl;
-    const size = Math.max(1, 0.65 / scale);
+    drawReflections(ctx, glints, lights, t, view);
+    const light = lights[night > 0.5 ? 0 : 3];
     ctx.save();
-    for (const g of glints) {
-      const pulse = Math.max(0, Math.sin(g.phase + t * g.speed));
-      const peak = pulse * pulse * pulse;
-      const flicker = peak * peak;
-      if (flicker < 0.025) continue;
-      const slope = reflectionSlope(waterField, layout, g.x, g.y);
-      const x = g.x + 2.8 * Math.sin(t + g.y * 0.11) + 5 * slope;
-      const y = g.y + 0.85 * Math.sin(t * 1.3 + g.x * 0.05) + 2 * slope;
-      const w = size * g.size * clamp(1.12 + slope * 3, 0.5, 1.8);
-      if (!overWater(x, y, w * 0.7, w * 0.45)) continue;
-      const alpha = flicker * (1 - smooth(986, 1120, y)) * (0.94 - night * 0.19);
-      shine(ctx, light.soft, x, y, w * 1.38, w * 0.56, alpha);
-      if (g.star && overWater(x, y, w * 1.4, w * 1.2)) {
-        shine(ctx, light.star, x, y, w * 2.8, w * 2.4, alpha);
-      }
-    }
-    drawStarlight(ctx, sim, view, warm, pearl, stars, fall.isLanding);
     // Keep rapid taps light. The solver continues all twelve waves.
     const first = Math.max(0, sim.rippleCursor - 4);
     for (let serial = first; serial < sim.rippleCursor; serial++) {
