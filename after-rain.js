@@ -1,4 +1,4 @@
-import { addRipple, clamp, inWaterSurface, shoreline, smooth } from "./scene-model.js?v=20260919-128";
+import { SCENE, WATER, addRipple, clamp, inWaterSurface, shoreline, smooth } from "./scene-model.js?v=20260919-128";
 
 const TAU = 2 * Math.PI;
 
@@ -48,6 +48,11 @@ const TIPS = [
 
 function drawBreeze(ctx, t, night) {
   ctx.save();
+  const color = ctx.createLinearGradient(-5, 4, 6, 27);
+  color.addColorStop(0, "#303514");
+  color.addColorStop(0.45, "#75601a");
+  color.addColorStop(0.7, "#ae8d23");
+  color.addColorStop(1, "#e0bd45");
   for (const [x, y, angle, length] of TIPS) {
     const phase = t - x * 0.002;
     const wind = Math.sin(phase * 0.92) + 0.4 * Math.sin(phase * 1.57);
@@ -68,19 +73,16 @@ function drawBreeze(ctx, t, night) {
       ctx.translate(1 - i * i * 0.33, 17 + i * 6);
       ctx.rotate(side * (1.12 - 0.1 * i) + 0.23 - wind * 0.07 + twist * 0.12);
       ctx.scale(0.9 + twist * 0.19, 1 - i * 0.06);
-      const color = ctx.createLinearGradient(-5, 4, 6, 27);
-      color.addColorStop(0, "#303514");
-      color.addColorStop(0.45, "#75601a");
-      color.addColorStop(0.7, "#ae8d23");
-      color.addColorStop(1, "#e0bd45");
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.bezierCurveTo(-15, 8, -3, 22, 3, 31);
       ctx.bezierCurveTo(4, 23, 16, 6, 0, 0);
       ctx.fill();
-      ctx.fillStyle = `rgba(17,27,15,${0.09 + 0.39 * night + 0.08 * twist})`;
+      ctx.fillStyle = "#111b0f";
+      ctx.globalAlpha = 0.09 + 0.39 * night + 0.08 * twist;
       ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = "#fbe38d63";
       ctx.lineWidth = 0.7;
       ctx.beginPath();
@@ -161,8 +163,17 @@ function shine(ctx, image, x, y, width, height, alpha) {
   ctx.drawImage(image, x - width / 2, y - height / 2, width, height);
 }
 
+// The inner edges converge at the bottom of the artwork. Most highlights
+// stay in this fully wet middle strip and need no four-corner fade tests.
+const bankDepth = SCENE.height - WATER.bankStartY;
+const innerLeft = WATER.leftInner + bankDepth * WATER.leftSlope;
+const innerRight = WATER.rightInner - bankDepth * WATER.rightSlope;
+
 // Keep both the specular core and the short streaks inside the water.
 export function overWater(x, y, w, h) {
+  if (y - h >= WATER.surfaceFadeEnd ||
+      (x - w >= innerLeft && x + w <= innerRight &&
+       y - h >= shoreline(x + w) + WATER.shoreFadeEnd)) return true;
   return inWaterSurface(x - w, y - h) && inWaterSurface(x + w, y - h) &&
     inWaterSurface(x - w, y + h) && inWaterSurface(x + w, y + h);
 }
@@ -195,7 +206,16 @@ function reflections() {
       }
     }
   }
-  return points;
+  const stars = Array.from({ length: 192 }, (_, i) => ({
+    x: 330 + 893 * random(),
+    offset: (random() + random() - 1) * 53,
+    phase: random() * TAU,
+    speed: 1.1 + random() * 2.1,
+    size: i % 7 ? 3 + random() * 7 : 11 + random() * 8,
+    ray: i % 7 === 0,
+    gold: i % 4 === 0,
+  }));
+  return { points, stars };
 }
 
 export function waveRadius(age, field, scale) {
@@ -268,6 +288,110 @@ function drawCrest(ctx, r, radius, age, strength, light, scale, band) {
   }
 }
 
+// A shallow arc through the reflections, clear of the banks and the centre label.
+// On phones the extra depth places the stars below the brightest window reflections.
+function streamY(x, time, depth) {
+  return 916 + 0.069 * (x - 740) + depth +
+    22 * Math.sin((x - 315) * 0.011 + 0.42 * Math.sin(time * 0.48)) +
+    6 * Math.sin(x * 0.021 - time * 0.73);
+}
+
+export function starlightAt(time, night, layout, field) {
+  const bottom = (field.top + field.spanHeight - layout.y) / layout.scale;
+  const depth = 137 * smooth(1050, 1570, bottom);
+  const darkness = smooth(0.08, 0.97, night);
+  // Successive reflections open alternately under the green and blue houses.
+  // Derive them from scene time alone so they never consume a flower or tap slot.
+  const beat = (time + 2.6) / 4.4;
+  const cycle = Math.floor(beat);
+  const rings = [];
+  for (let offset = 0; offset <= 1; offset++) {
+    const age = (beat - cycle + offset) * 4.4;
+    if (age >= 6.4) continue;
+    const index = cycle - offset;
+    const x = (index % 2 ? 1004 - depth * 0.25 : 531 + depth * 0.42) +
+      23 * Math.sin(2.36 * index);
+    const y = (index % 2 ? 949 : 918) + depth + 7 * Math.cos(1.7 * index);
+    const strength = smooth(0, 1.45, age) * (1 - smooth(3.5, 6.4, age));
+    rings.push({ x, y, age, strength: strength * (0.43 + 0.49 * darkness) });
+  }
+  return { rings, darkness, depth };
+}
+
+function clearOfLabel(label, x, y) {
+  if (!label) return 1;
+  const margin = Math.max(label.left - x, x - label.right, label.top - y, y - label.bottom);
+  return 0.06 + 0.94 * smooth(-6, 26, margin);
+}
+
+function drawStarlight(ctx, sim, view, warm, pearl, stars, isLanding) {
+  const { night, layout, waterField: field, label } = view;
+  const t = sim.time;
+  const { rings, darkness, depth } = starlightAt(t, night, layout, field);
+  const size = Math.max(1, 0.68 / layout.scale);
+  // Give the nearest touch visual priority as its own rings expand.
+  for (let serial = Math.max(0, sim.rippleCursor - 4); serial < sim.rippleCursor; serial++) {
+    const r = sim.ripples[serial % sim.ripples.length];
+    if (!r.active || r.age >= 2.6) continue;
+    for (const ring of rings) {
+      const distance = Math.hypot(r.x - ring.x, (r.y - ring.y) * 2);
+      const nearby = 1 - smooth(120, 350, distance);
+      const envelope = smooth(0, 0.22, r.age) * (1 - smooth(1.2, 2.6, r.age));
+      ring.strength *= 1 - nearby * envelope * (isLanding(serial) ? 0.45 : 0.9);
+    }
+  }
+  for (const ring of rings) {
+    for (let band = 0; band < 3; band++) {
+      const age = ring.age - band * 0.93;
+      const power = ring.strength * smooth(0, 0.7, age) * (1 - smooth(2.7, 5.1, age));
+      if (power < 0.025) continue;
+      const radius = (14 + 186 * (1 - Math.exp(-0.38 * age))) *
+        (0.79 + 0.21 * darkness) * (1 - band * 0.18);
+      drawCrest(ctx, ring, radius, age, power, pearl, layout.scale, band);
+    }
+  }
+
+  // A moving glint lights a path through the smaller reflections at night.
+  const progress = ((t + 1.55) % 8.8) / 4.9;
+  const head = 358 + 838 * progress;
+  const glow = darkness * smooth(0, 0.14, progress) * (1 - smooth(0.86, 1, progress));
+  for (const star of stars) {
+    const x = star.x + 5 * Math.sin(t * 0.57 + star.phase);
+    const y = streamY(x, t, depth) + star.offset;
+    const pulse = 0.5 + 0.5 * Math.sin(t * star.speed + star.phase);
+    const flicker = pulse * pulse * pulse * pulse;
+    const wake = glow * (1 - smooth(0, 123, Math.abs(head - 45 - x)));
+    const alpha = ((0.32 + 0.68 * darkness) * (0.12 + 0.86 * flicker) + wake * 0.45) *
+      clearOfLabel(label, x, y);
+    if (alpha < 0.1) continue;
+    const slope = reflectionSlope(field, layout, x, y);
+    const w = size * star.size * (1 + 0.34 * wake + clamp(slope, -0.24, 0.35));
+    const light = star.gold ? warm : pearl;
+    const starWidth = star.ray ? w * (1 + flicker * 1.7) : w;
+    if (!overWater(x, y, starWidth * 0.57, starWidth * 0.47)) continue;
+    shine(ctx, light.soft, x, y, w, w * 0.73, Math.min(1, alpha));
+    if (star.ray) {
+      shine(ctx, light.star, x, y, starWidth, starWidth * 0.82, Math.min(1, alpha) * darkness);
+    }
+  }
+  if (glow > 0.01) {
+    for (let i = 22; i >= 0; i--) {
+      const x = head - i * 4;
+      const y = streamY(x, t, depth) + Math.sin(x * 0.28 + t) * i * 0.15;
+      if (!overWater(x, y, 10 * size, 4 * size)) continue;
+      const fade = clearOfLabel(label, x, y) * (1 - i / 23) ** 2;
+      shine(ctx, pearl.soft, x, y, 17 * size, 5 * size, glow * fade);
+    }
+    const y = streamY(head, t, depth);
+    const w = Math.min(size * (54 + 10 * Math.sin(t * 4)), 1.72 * (y - shoreline(head) - 31));
+    if (w > 0 && overWater(head, y, w / 2, w / 2)) {
+      const intensity = glow * clearOfLabel(label, head, y);
+      shine(ctx, pearl.star, head, y, w, w, intensity);
+      shine(ctx, pearl.soft, head, y, w, 7 * size, intensity);
+    }
+  }
+}
+
 export function createPetalDrift(sim) {
   const petals = FALLS.map(() => null);
   // Tag by serial number because the simulation reuses the same ripple objects.
@@ -303,10 +427,11 @@ export function createAfterRain(sim) {
     soft: makeHighlight(false, "#d6fcff"),
     edge: "#e0faffba",
   };
-  const glints = reflections();
+  const { points: glints, stars } = reflections();
   const fall = createPetalDrift(sim);
 
-  function draw(ctx, { night, reduced, layout, waterField }) {
+  function draw(ctx, view) {
+    const { night, reduced, layout, waterField } = view;
     const { scale } = layout;
     if (reduced) return;
     const t = sim.time;
@@ -315,7 +440,9 @@ export function createAfterRain(sim) {
     const size = Math.max(1, 0.65 / scale);
     ctx.save();
     for (const g of glints) {
-      const flicker = Math.max(0, Math.sin(g.phase + t * g.speed)) ** 6;
+      const pulse = Math.max(0, Math.sin(g.phase + t * g.speed));
+      const peak = pulse * pulse * pulse;
+      const flicker = peak * peak;
       if (flicker < 0.025) continue;
       const slope = reflectionSlope(waterField, layout, g.x, g.y);
       const x = g.x + 2.8 * Math.sin(t + g.y * 0.11) + 5 * slope;
@@ -328,6 +455,7 @@ export function createAfterRain(sim) {
         shine(ctx, light.star, x, y, w * 2.8, w * 2.4, alpha);
       }
     }
+    drawStarlight(ctx, sim, view, warm, pearl, stars, fall.isLanding);
     // Keep rapid taps light. The solver continues all twelve waves.
     const first = Math.max(0, sim.rippleCursor - 4);
     for (let serial = first; serial < sim.rippleCursor; serial++) {

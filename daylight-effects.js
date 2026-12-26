@@ -75,10 +75,16 @@ export function glintStrength(
   reduced = false,
 ) {
   const t = reduced ? 0 : time;
+  const flicker = Math.max(0, Math.sin(t * speed + phase));
+  return reflectedLight(x, y, phase, t, slope, reduced, flicker);
+}
+
+function reflectedLight(x, y, phase, t, slope, reduced, flicker) {
   const wave = (y / 1024) * 265 + t * 1.25 + (x / 1536) * 7;
   const crest = Math.sin(wave + phase + (reduced ? 0 : slope * 9));
-  const flicker = Math.pow(Math.max(0, Math.sin(t * speed + phase)), 6);
-  return Math.pow(Math.max(0, crest), 3) * flicker * (reduced ? 0.45 : 1);
+  if (crest <= 0) return 0;
+  const light = crest * flicker * flicker;
+  return light * light * light * (reduced ? 0.45 : 1);
 }
 
 export function createDaylightEffects(
@@ -159,8 +165,33 @@ export function createDaylightEffects(
     return canvas;
   });
 
-  let glints = [],
-    layout = null;
+  let sheets = [];
+  let layout = null;
+
+  // The dim reflection under each moving highlight does not depend on the
+  // wave solver. Composite it once per lighting state in a water-sized strip.
+  function reflectionSheet(points, left, top, width, height) {
+    const scale = Math.min(1.5, layout.scale * 2, 2048 / width, 1024 / height);
+    let image;
+    function base() {
+      if (image) return image;
+      image = createCanvas();
+      image.width = Math.max(1, Math.ceil(width * scale));
+      image.height = Math.max(1, Math.ceil(height * scale));
+      const paint = image.getContext("2d");
+      paint.scale(image.width / width, image.height / height);
+      paint.translate(-left, -top);
+      paint.globalCompositeOperation = "screen";
+      for (const g of points) {
+        paint.globalAlpha = g.baseAlpha;
+        paint.drawImage(highlights[g.warmth], g.x - g.width / 2, g.y - g.height / 2,
+          g.width, g.height);
+      }
+      return image;
+    }
+    return { points, base, left, top, width, height };
+  }
+
   return {
     resize({ width, height, layout: next }) {
       layout = next;
@@ -169,7 +200,7 @@ export function createDaylightEffects(
       const bottom = (height - layout.y) / layout.scale;
       const top = Math.max(800, -layout.y / layout.scale);
       const random = randomSource(0x73756e6c);
-      glints = [];
+      const glints = [];
       const count = Math.min(
         1100,
         Math.max(560, Math.round((width * height) / 1250)),
@@ -259,6 +290,19 @@ export function createDaylightEffects(
           });
         }
       }
+      const groups = [[], []];
+      for (const g of glints) {
+        const half = g.width / 2;
+        if (g.x + half < left || g.x - half > right ||
+            !inWaterSurface(g.x - half, g.y - 2) ||
+            !inWaterSurface(g.x + half, g.y + 2)) continue;
+        g.height = Math.max(1 / layout.scale, g.width * (g.warmth ? 0.24 : 0.16));
+        g.baseAlpha = g.strength * (g.warmth ? 0.28 : 0.08);
+        groups[g.night ? 1 : 0].push(g);
+      }
+      sheets = groups.map((points) => reflectionSheet(
+        points, left, top - 8, right - left, Math.max(1, bottom - top + 8),
+      ));
     },
     draw(ctx, { time, daylight, night = 0, reduced = false, waterField }) {
       if (!layout || (daylight <= 0.001 && night <= 0.001)) return;
@@ -273,103 +317,82 @@ export function createDaylightEffects(
         sunlight.addColorStop(1, "rgba(225, 247, 255, 0)");
         ctx.fillStyle = sunlight;
         ctx.fillRect(0, 0, 1536, 1024);
-        ctx.restore();
-      }
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      ctx.beginPath();
-      for (const points of PATHS) {
-        points.forEach(([x, y], i) =>
-          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y),
-        );
-        ctx.closePath();
-      }
-      ctx.clip();
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(1536, 0);
-      ctx.lineTo(1536, shoreline(1536) - 9);
-      ctx.lineTo(0, shoreline(0) - 9);
-      ctx.closePath();
-      ctx.clip();
-      ctx.beginPath();
-      ctx.rect(0, 0, 1536, 1024);
-      for (const [x, y, w, h] of PLANTERS) ctx.rect(x, y, w, h);
-      ctx.clip("evenodd");
-      dapples.forEach((d, i) => {
-        const breeze = Math.sin(t * 0.29 + d.x * 0.003);
-        const x = d.x + breeze * 3 + Math.sin(t * d.speed + d.phase) * 1.5;
-        const y = d.y + Math.sin(t * 0.23 + d.phase) * 1.1;
-        if (!pathContains(x, y)) return;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(d.angle + breeze * 0.025);
-        ctx.globalAlpha =
-          daylight *
-          d.opacity *
-          (0.76 + 0.24 * Math.sin(t * d.speed + d.phase));
-        ctx.drawImage(
-          patches[i % patches.length],
-          -d.width / 2,
-          -d.height / 2,
-          d.width,
-          d.height,
-        );
-        ctx.restore();
-      });
-      ctx.restore();
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      for (const g of glints) {
-        const illumination = g.night ? night : daylight;
-        if (illumination <= 0.001) continue;
-        let slope = 0;
-        if (
-          !reduced &&
-          waterField?.spanWidth > 0 &&
-          waterField.spanHeight > 0
-        ) {
-          const x =
-            (g.x * layout.scale + layout.x - waterField.left) /
-            waterField.spanWidth;
-          const y =
-            (g.y * layout.scale + layout.y - waterField.top) /
-            waterField.spanHeight;
-          if (x >= 0 && x < 1 && y >= 0 && y < 1) {
-            const p =
-              (Math.floor(y * waterField.height) * waterField.width +
-                Math.floor(x * waterField.width)) *
-              4;
-            slope =
-              ((waterField.data[p] - 128) * -0.65 -
-                (waterField.data[p + 1] - 128)) /
-              127;
-          }
+        ctx.beginPath();
+        for (const points of PATHS) {
+          points.forEach(([x, y], i) =>
+            i ? ctx.lineTo(x, y) : ctx.moveTo(x, y),
+          );
+          ctx.closePath();
         }
-        const pulse = glintStrength(g, time, slope, reduced);
-        const alpha =
-          illumination * g.strength *
-          (g.warmth ? 0.28 + pulse * 0.72 : 0.08 + pulse * 0.92);
-        if (alpha < 0.015) continue;
-        const x = g.x + Math.sin(g.y * 0.025 + t * 0.9) * (reduced ? 0 : 1.7);
-        const y = g.y + Math.sin(g.x * 0.035 + t * 0.65) * (reduced ? 0 : 0.65);
-        if (
-          !inWaterSurface(x - g.width / 2, y - 2) ||
-          !inWaterSurface(x + g.width / 2, y + 2)
-        )
-          continue;
-        ctx.globalAlpha = alpha;
-        const height = Math.max(
-          1 / layout.scale,
-          g.width * (g.warmth ? 0.24 : 0.16),
-        );
-        ctx.drawImage(
-          highlights[g.warmth],
-          x - g.width / 2,
-          y - height / 2,
-          g.width,
-          height,
-        );
+        ctx.clip();
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(1536, 0);
+        ctx.lineTo(1536, shoreline(1536) - 9);
+        ctx.lineTo(0, shoreline(0) - 9);
+        ctx.closePath();
+        ctx.clip();
+        ctx.beginPath();
+        ctx.rect(0, 0, 1536, 1024);
+        for (const [x, y, w, h] of PLANTERS) ctx.rect(x, y, w, h);
+        ctx.clip("evenodd");
+        dapples.forEach((d, i) => {
+          const breeze = Math.sin(t * 0.29 + d.x * 0.003);
+          const x = d.x + breeze * 3 + Math.sin(t * d.speed + d.phase) * 1.5;
+          const y = d.y + Math.sin(t * 0.23 + d.phase) * 1.1;
+          if (!pathContains(x, y)) return;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(d.angle + breeze * 0.025);
+          ctx.globalAlpha =
+            daylight *
+            d.opacity *
+            (0.76 + 0.24 * Math.sin(t * d.speed + d.phase));
+          ctx.drawImage(
+            patches[i % patches.length],
+            -d.width / 2,
+            -d.height / 2,
+            d.width,
+            d.height,
+          );
+          ctx.restore();
+        });
+        ctx.restore();
+      }
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < sheets.length; i++) {
+        const illumination = i ? night : daylight;
+        if (illumination <= 0.001) continue;
+        const sheet = sheets[i];
+        ctx.globalAlpha = illumination;
+        ctx.drawImage(sheet.base(), sheet.left, sheet.top, sheet.width, sheet.height);
+        for (const g of sheet.points) {
+          // Test the temporal envelope before any field reads or projection.
+          const flicker = Math.sin(t * g.speed + g.phase);
+          if (flicker < 0.45) continue;
+          let slope = 0;
+          if (!reduced && waterField?.spanWidth && waterField.spanHeight) {
+            const u = (g.x * layout.scale + layout.x - waterField.left) / waterField.spanWidth;
+            const v = (g.y * layout.scale + layout.y - waterField.top) / waterField.spanHeight;
+            if (u >= 0 && u < 1 && v >= 0 && v < 1) {
+              const p = (Math.floor(v * waterField.height) * waterField.width +
+                Math.floor(u * waterField.width)) * 4;
+              slope = ((128 - waterField.data[p]) * 0.65 + 128 - waterField.data[p + 1]) / 127;
+            }
+          }
+          const pulse = reflectedLight(g.x, g.y, g.phase, t, slope, reduced, flicker);
+          const base = g.baseAlpha * illumination;
+          const alpha = pulse * (illumination * g.strength - base) / (1 - base);
+          if (alpha < 0.01) continue;
+          const x = g.x + Math.sin(g.y * 0.025 + t * 0.9) * (reduced ? 0 : 1.7);
+          const y = g.y + Math.sin(g.x * 0.035 + t * 0.65) * (reduced ? 0 : 0.65);
+          if (!inWaterSurface(x - g.width / 2, y - 2) ||
+              !inWaterSurface(x + g.width / 2, y + 2)) continue;
+          ctx.globalAlpha = alpha;
+          ctx.drawImage(highlights[g.warmth], x - g.width / 2, y - g.height / 2,
+            g.width, g.height);
+        }
       }
       ctx.restore();
     },

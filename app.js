@@ -1,5 +1,5 @@
 import { minutesInZone, nightAt } from "./scene-model.js?v=20260919-128";
-import { createScene } from "./scene.js?v=20261226-168";
+import { createScene } from "./scene.js?v=20261226-169";
 
 const root = document.documentElement;
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");

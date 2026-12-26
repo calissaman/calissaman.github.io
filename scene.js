@@ -14,7 +14,7 @@ import {
 import {
   createRenderer,
   drawWaterFallback,
-} from "./scene-renderer.js?v=20261216-167";
+} from "./scene-renderer.js?v=20261226-169";
 import {
   createSceneLighting,
   lightButtonRect,
@@ -39,9 +39,9 @@ import { createGardenVisitor } from "./garden-visitor.js?v=20260913-57";
 import {
   createDaylightEffects,
   daylightAt,
-} from "./daylight-effects.js?v=20260916-106";
-import { createAfterRain } from "./after-rain.js?v=20261226-168";
-import { createWaterSurface } from "./water-surface.js?v=20261226-168";
+} from "./daylight-effects.js?v=20261226-169";
+import { createAfterRain } from "./after-rain.js?v=20261226-169";
+import { createWaterSurface } from "./water-surface.js?v=20261226-169";
 import { createSceneResolution } from "./scene-resolution.js?v=20260913-40";
 import {
   morningGloryAt,
@@ -326,6 +326,8 @@ export function createScene({ onThemeChange } = {}) {
   }
   const sim = createSimulation();
   const afterRain = createAfterRain(sim);
+  const scrollLink = hero.querySelector(".scene-scroll");
+  let scrollLabel = null;
   const waterSurface = createWaterSurface();
   const rippleButton = document.createElement("button");
   rippleButton.type = "button";
@@ -634,6 +636,18 @@ export function createScene({ onThemeChange } = {}) {
     width = nextWidth;
     height = nextHeight;
     layout = sceneLayout(width, height);
+    // Cache the text bounds on resize so the brightest reflections pass behind it.
+    scrollLabel = null;
+    if (scrollLink && !hd) {
+      const link = scrollLink.getBoundingClientRect();
+      const bounds = stage.getBoundingClientRect();
+      scrollLabel = {
+        left: (link.left - bounds.left - layout.x) / layout.scale,
+        right: (link.right - bounds.left - layout.x) / layout.scale,
+        top: (link.top - bounds.top - layout.y) / layout.scale,
+        bottom: (link.bottom - bounds.top - layout.y) / layout.scale,
+      };
+    }
     sim.waterExitY = (height - layout.y) / layout.scale;
     hero.style.setProperty(
       "--scene-art-bottom",
@@ -838,7 +852,12 @@ export function createScene({ onThemeChange } = {}) {
     for (const [index, image] of foliage.entries()) {
       if (!image) continue;
       ctx.globalAlpha = index && foliage[0] ? displayNight : 1;
-      if (ctx.globalAlpha) ctx.drawImage(image, 0, 0, 1536, 1024);
+      // The baked foliage is transparent outside these two groups. Leave
+      // four pixels around the leaves for filtering at fractional scales.
+      if (ctx.globalAlpha) {
+        ctx.drawImage(image, 319, 611, 105, 137, 319, 611, 105, 137);
+        ctx.drawImage(image, 1166, 0, 370, 854, 1166, 0, 370, 854);
+      }
     }
     ctx.globalAlpha = 1;
     daylightEffects.draw(ctx, {
@@ -861,6 +880,7 @@ export function createScene({ onThemeChange } = {}) {
     gardenVisitor.draw(ctx, displayNight);
     drawMorningGlory(ctx, morningGlory, displayMorningGlory, displayNight);
     afterRain.draw(ctx, {
+      label: scrollLabel,
       night: displayNight,
       reduced,
       layout,
@@ -915,6 +935,7 @@ export function createScene({ onThemeChange } = {}) {
     afterRain.step(reduced);
     const easing = reduced ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 4);
     displayNight += (targetNight - displayNight) * easing;
+    if (Math.abs(targetNight - displayNight) < 1e-6) displayNight = targetNight;
     displayDaylight += (targetDaylight - displayDaylight) * easing;
     displayBloom += (targetBloom - displayBloom) * easing;
     displayMorningGlory = reduced

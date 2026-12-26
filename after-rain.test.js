@@ -5,7 +5,7 @@ import {
 } from "./scene-model.js";
 import { createWaterSurface } from "./water-surface.js";
 import {
-  createPetalDrift, overWater, petalAt, reflectionSlope, waveRadius,
+  createPetalDrift, overWater, petalAt, reflectionSlope, starlightAt, waveRadius,
 } from "./after-rain.js";
 
 test("a petal touches the canal once and the same ripple slot can serve a later tap", () => {
@@ -92,5 +92,56 @@ test("the wave follows the solver speed across portrait, desktop and HD", () => 
       reflectionSlope(frame, layout, 935 + dx, 948),
     );
     assert.ok(Math.max(...response) - Math.min(...response) > 0.01);
+  }
+});
+
+test("untouched water has a visible handover between rings, with stronger light at night", () => {
+  const layout = sceneLayout(1536, 1024);
+  const field = { top: 780, spanHeight: 244 };
+  const sides = new Set();
+  for (let i = 0; i < 6000; i++) {
+    const time = i / 30;
+    const day = starlightAt(time, 0, layout, field);
+    const night = starlightAt(time, 1, layout, field);
+    assert.ok(night.rings.length <= 2);
+    assert.ok(night.rings.some((r) => r.strength > 0.26));
+    night.rings.forEach(({ x, y, age, strength }, j) => {
+      sides.add(x > 768 ? "blue" : "green");
+      const d = day.rings[j];
+      assert.deepEqual([x, y, age], [d.x, d.y, d.age]);
+      assert.ok(strength >= d.strength * 2 && strength < 1);
+      assert.ok(overWater(x, y, 16, 8));
+    });
+  }
+  assert.equal(sides.size, 2);
+});
+
+test("the night shimmer stays within the canal on portrait, landscape and HD screens", () => {
+  for (const [width, height] of [[320, 540], [390, 591], [600, 560], [768, 672],
+    [1280, 825], [1440, 960], [3072, 2048]]) {
+    const layout = sceneLayout(width, height);
+    const surface = createWaterSurface();
+    surface.resize({ width, height, layout });
+    for (let time = 0; time < 80; time += 0.2) {
+      const { rings } = starlightAt(time, 1, layout, surface.frame);
+      for (const { x, y } of rings) {
+        assert.ok(inWaterSurface(x, y));
+        const px = layout.x + x * layout.scale;
+        const py = layout.y + y * layout.scale;
+        assert.ok(px > 0 && px < width && py > 0 && py < height);
+      }
+    }
+  }
+});
+
+test("the fast water check agrees with all four corners across the banks and extension", () => {
+  for (let x = 0; x <= 1536; x += 9) {
+    for (let y = 770; y <= 1130; y += 3) {
+      for (const [w, h] of [[3, 3], [41, 18]]) {
+        const expected = inWaterSurface(x - w, y - h) && inWaterSurface(x + w, y - h) &&
+          inWaterSurface(x - w, y + h) && inWaterSurface(x + w, y + h);
+        assert.equal(overWater(x, y, w, h), expected);
+      }
+    }
   }
 });

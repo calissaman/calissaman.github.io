@@ -13,6 +13,12 @@ const MAX_STEPS = 5;
 const TAP_AMPLITUDE = 1.05;
 const NORMAL_GAIN = 1.8;
 
+// Uint8Array stores the integer part. Bias the nonnegative, saturated sample
+// by half a unit to round to the nearest byte without three Math.round calls.
+function channel(value) {
+  return Math.max(1, Math.min(255, 128 + 127 * value + 0.5));
+}
+
 export function createWaterSurface() {
   const frame = {
     waveSpeed: WAVE_SPEED, // grid cells per simulation second
@@ -30,6 +36,8 @@ export function createWaterSurface() {
   let velocities = new Float32Array(0);
   let mask = new Uint8Array(0);
   let edgeDamping = new Float32Array(0);
+  const wetRuns = [];
+  let flat = true;
   let scale = 1;
   let offsetX = 0;
   let offsetY = 0;
@@ -45,26 +53,18 @@ export function createWaterSurface() {
   }
 
   function encode() {
-    const { width: nx, height: ny, data } = frame;
-    for (let y = 0; y < ny; y++) {
-      for (let x = 0; x < nx; x++) {
-        const i = y * nx + x;
+    frame.revision++;
+    if (flat) return;
+    const { width: nx, data } = frame;
+    for (let run = 0; run < wetRuns.length; run += 2) {
+      const end = wetRuns[run + 1];
+      for (let i = wetRuns[run]; i < end; i++) {
         const p = i * 4;
-        let slopeX = 0;
-        let slopeY = 0;
-        if (mask[i] && x > 0 && x < nx - 1 && y > 0 && y < ny - 1) {
-          slopeX = (heights[i + 1] - heights[i - 1]) * NORMAL_GAIN * 0.5;
-          slopeY = (heights[i + nx] - heights[i - nx]) * NORMAL_GAIN * 0.5;
-        }
-        data[p] = Math.round(128 + 127 * Math.max(-1, Math.min(1, slopeX)));
-        data[p + 1] = Math.round(128 + 127 * Math.max(-1, Math.min(1, slopeY)));
-        data[p + 2] = Math.round(
-          128 + 127 * Math.max(-1, Math.min(1, heights[i])),
-        );
-        data[p + 3] = mask[i];
+        data[p] = channel((heights[i + 1] - heights[i - 1]) * NORMAL_GAIN * 0.5);
+        data[p + 1] = channel((heights[i + nx] - heights[i - nx]) * NORMAL_GAIN * 0.5);
+        data[p + 2] = channel(heights[i]);
       }
     }
-    frame.revision++;
   }
 
   function resize({ width, height, layout }) {
@@ -99,6 +99,9 @@ export function createWaterSurface() {
     mask = new Uint8Array(cells);
     edgeDamping = new Float32Array(cells);
     frame.data = new Uint8Array(cells * 4);
+    frame.data.fill(128);
+    flat = true;
+    wetRuns.length = 0;
     for (let y = 0; y < frame.height; y++) {
       const worldY =
         (frame.top + ((y + 0.5) * frame.spanHeight) / frame.height - offsetY) /
@@ -110,11 +113,17 @@ export function createWaterSurface() {
           frame.spanHeight > 0 && width > 0 && inWaterSurface(worldX, worldY)
             ? 255
             : 0;
+        frame.data[i * 4 + 3] = mask[i];
       }
     }
+    // Dry cells and the fixed outer boundary never change. Cache each wet
+    // [start, end) interval once per layout for both simulation and encoding.
     for (let y = 1; y < frame.height - 1; y++) {
       for (let x = 1; x < frame.width - 1; x++) {
         const i = y * frame.width + x;
+        if (!mask[i]) continue;
+        if (x === 1 || !mask[i - 1]) wetRuns.push(i);
+        if (x === frame.width - 2 || !mask[i + 1]) wetRuns.push(i + 1);
         edgeDamping[i] =
           mask[i - 1] &&
           mask[i + 1] &&
@@ -148,6 +157,7 @@ export function createWaterSurface() {
         injected = true;
       }
     }
+    if (injected) flat = false;
     return injected;
   }
 
@@ -194,11 +204,11 @@ export function createWaterSurface() {
   }
 
   function step() {
+    if (flat) return;
     const nx = frame.width;
-    for (let y = 1; y < frame.height - 1; y++) {
-      for (let x = 1; x < nx - 1; x++) {
-        const i = y * nx + x;
-        if (!mask[i]) continue;
+    for (let run = 0; run < wetRuns.length; run += 2) {
+      const end = wetRuns[run + 1];
+      for (let i = wetRuns[run]; i < end; i++) {
         const laplacian =
           heights[i - 1] +
           heights[i + 1] +

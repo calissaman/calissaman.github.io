@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { streetLightsAt } from "./street-scene.js";
+import { createRenderer } from "./scene-renderer.js";
 
 test("street lamps light at 17:30 and switch off at 04:00", () => {
   for (const [minute, lit] of [
@@ -16,19 +17,31 @@ test("street lamps light at 17:30 and switch off at 04:00", () => {
   }
 });
 
-test("renderer swaps lamp textures both ways without replacing images with the night amount", async () => {
-  const { createRenderer } = await import("./scene-renderer.js");
-  const day = { name: "day off" },
-    night = { name: "night off" };
-  const dayOn = { name: "day on" },
-    nightOn = { name: "night on" };
+function textureRecorder() {
   const uploads = [];
+  const bound = [];
+  const sources = new Map();
+  let unit = 0;
   const gl = new Proxy(
     {
+      TEXTURE0: 0,
+      TEXTURE2: 2,
+      createTexture() {
+        return Symbol("texture");
+      },
+      activeTexture(index) {
+        unit = index;
+      },
+      bindTexture(target, texture) {
+        bound[unit] = texture;
+      },
+      deleteTexture(texture) {
+        sources.delete(texture);
+      },
       texImage2D(...args) {
         if (args.length === 6) {
-          assert.ok([day, night, dayOn, nightOn].includes(args[5]));
-          uploads.push(args[5].name);
+          sources.set(bound[unit], args[5]);
+          uploads.push(args[5]);
         }
       },
     },
@@ -40,12 +53,50 @@ test("renderer swaps lamp textures both ways without replacing images with the n
       },
     },
   );
-  const renderer = createRenderer(
-    { getContext: () => gl, width: 100, height: 100 },
-    day,
-    night,
-    { dayOn, nightOn },
-  );
+  return {
+    canvas: { getContext: () => gl, width: 100, height: 100 },
+    uploads,
+    bound,
+    sources,
+  };
+}
+
+test("shared street images upload once and later day/night images bind to the correct units", () => {
+  const day = { name: "day" };
+  const night = { name: "night" };
+  for (const first of [day, night]) {
+    const { canvas, uploads, bound, sources } = textureRecorder();
+    const renderer = createRenderer(canvas, first, first);
+    const [initial, , water] = bound;
+    assert.deepEqual(uploads, [first]);
+    assert.equal(bound[1], initial);
+    assert.equal(sources.get(initial), first);
+
+    renderer.setStreetImages(day, night);
+    renderer.setStreetImages(day, night);
+    assert.deepEqual(uploads, [first, first === day ? night : day]);
+    assert.equal(bound[first === day ? 0 : 1], initial);
+    assert.equal(sources.get(bound[0]), day);
+    assert.equal(sources.get(bound[1]), night);
+
+    const newDay = { name: "new day" };
+    const newNight = { name: "new night" };
+    renderer.setStreetImages(newDay, newNight);
+    assert.deepEqual(uploads.slice(2), [newDay, newNight]);
+    assert.equal(sources.size, 2, "release superseded textures");
+    assert.equal(sources.get(bound[0]), newDay);
+    assert.equal(sources.get(bound[1]), newNight);
+    assert.equal(bound[2], water);
+  }
+});
+
+test("renderer swaps lamp textures both ways without replacing images with the night amount", () => {
+  const day = { name: "day off" },
+    night = { name: "night off" };
+  const dayOn = { name: "day on" },
+    nightOn = { name: "night on" };
+  const { canvas, uploads } = textureRecorder();
+  const renderer = createRenderer(canvas, day, night, { dayOn, nightOn });
   const frame = {
     width: 100,
     height: 100,
@@ -68,12 +119,7 @@ test("renderer swaps lamp textures both ways without replacing images with the n
   renderer.render({ ...frame, streetLights: true });
   renderer.render({ ...frame, streetLights: false });
   renderer.render({ ...frame, streetLights: false });
-  assert.deepEqual(uploads, [
-    "day off",
-    "night off",
-    "day on",
-    "night on",
-    "day off",
-    "night off",
-  ]);
+  const expected = [day, night, dayOn, nightOn, day, night];
+  assert.equal(uploads.length, expected.length);
+  expected.forEach((image, i) => assert.equal(uploads[i], image));
 });

@@ -63,10 +63,34 @@ vec2 reflectionPoint(vec2 p){
  float vertical=depth/.12+(sin(p.x*9.+clock*.3)*.025+sin(clock*.01)*.015)*motion;
  return vec2(${WATER_REFLECTION.left / SCENE.width}+mirror(horizontal)*${(WATER_REFLECTION.right - WATER_REFLECTION.left) / SCENE.width},${WATER_REFLECTION.top / SCENE.height}+mirror(vertical)*${(WATER_REFLECTION.bottom - WATER_REFLECTION.top) / SCENE.height});
 }
+vec2 sharpen(vec2 q,float surface){
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+ // Tighten the bilinear filter only when magnifying the 1536 x 1024 artwork.
+ // Keep water gentler so subpixel waves remain smooth.
+ vec2 texels=vec2(1536.,1024.);
+ vec2 cell=q*texels-.5;
+ vec2 f=fract(cell);
+ float strength=smoothstep(1.,1.65,layout.z*bufferScale)*mix(.48,.18,surface);
+ q+=(smoothstep(vec2(0.),vec2(1.),f)-f)*strength/texels;
+#endif
+ return q;
+}
+vec3 street(vec2 q){
+ q=clamp(q,0.,1.);
+ if(night<=0.)return texture2D(dayImage,q).rgb;
+ if(night>=1.)return texture2D(nightImage,q).rgb;
+ return mix(texture2D(dayImage,q).rgb,texture2D(nightImage,q).rgb,night);
+}
 void main(){
  vec2 pixel=vec2(uv.x,1.-uv.y)*size;
  vec2 p=(pixel-layout.xy)/layout.z/vec2(1536.,1024.);
  float shore=${WATER.shoreY / SCENE.height}+p.x*${(WATER.shoreSlope * SCENE.width) / SCENE.height};
+ // Most fragments are dry. Keep the same HD sampling above the waterline,
+ // without reading the normal map or evaluating any waves.
+ if(p.y>=0.&&p.y<=shore+${WATER.shoreFadeStart / SCENE.height}&&p.x>=0.&&p.x<=1.){
+  gl_FragColor=vec4(street(sharpen(p,0.)),1.);
+  return;
+ }
  float belowBanks=max(min(p.y,1.)-${WATER.bankStartY / SCENE.height},0.);
  float water=smoothstep(shore+${WATER.shoreFadeStart / SCENE.height},shore+${WATER.shoreFadeEnd / SCENE.height},p.y)*smoothstep(${WATER.leftOuter / SCENE.width}+belowBanks*${(WATER.leftSlope * SCENE.height) / SCENE.width},${WATER.leftInner / SCENE.width}+belowBanks*${(WATER.leftSlope * SCENE.height) / SCENE.width},p.x)*(1.-smoothstep(${WATER.rightInner / SCENE.width}-belowBanks*${(WATER.rightSlope * SCENE.height) / SCENE.width},${WATER.rightOuter / SCENE.width}-belowBanks*${(WATER.rightSlope * SCENE.height) / SCENE.width},p.x));
  if(p.x<0.||p.x>1.||p.y<0.){water=0.;}
@@ -82,33 +106,27 @@ void main(){
  // Surface normals refract the photograph; the banks and buildings stay still.
  vec2 rippleOffset=waveSurface.xy*vec2(24.,10.)/layout.z/vec2(1536.,1024.)*surface;
  q+=rippleOffset;
-#ifdef GL_FRAGMENT_PRECISION_HIGH
- // Tighten the bilinear filter only when magnifying the 1536 x 1024 artwork.
- // Keep water gentler so subpixel waves remain smooth.
- vec2 texels=vec2(1536.,1024.);
- vec2 cell=q*texels-.5;
- vec2 f=fract(cell);
- float strength=smoothstep(1.,1.65,layout.z*bufferScale)*mix(.48,.18,surface);
- q+=(smoothstep(vec2(0.),vec2(1.),f)-f)*strength/texels;
-#endif
- vec3 day=texture2D(dayImage,clamp(q,0.,1.)).rgb;
- vec3 dark=texture2D(nightImage,clamp(q,0.,1.)).rgb;
- vec3 color=mix(day,dark,night);
+ q=sharpen(q,surface);
+ vec3 color;
  // Fill the space above and below the artwork with sky and reflected water.
  vec3 sky=mix(vec3(.31,.64,.83),vec3(.015,.09,.19),night);
  vec3 river=mix(vec3(.075,.34,.36),vec3(.015,.08,.11),night);
- if(p.y<0.){color=sky;}else if(p.y>1.){color=river;}
- if(p.x<0.||p.x>1.){color=mix(sky,river,smoothstep(.65,1.,p.y));}
  if((size.y-layout.y)/layout.z>1024.&&p.y>1.){
   float extensionDepth=p.y-1.;
-  vec2 edgePoint=vec2(clamp(q.x,0.,1.),clamp(1.-extensionDepth+(q.y-p.y),0.,1.));
-  vec3 edgeColor=mix(texture2D(dayImage,edgePoint).rgb,texture2D(nightImage,edgePoint).rgb,night);
-  vec2 reflection=reflectionPoint(p+rippleOffset);
-  vec3 reflectionColor=mix(texture2D(dayImage,reflection).rgb,texture2D(nightImage,reflection).rgb,night);
+  vec3 reflectionColor=street(reflectionPoint(p+rippleOffset));
   float settled=smoothstep(0.,${WATER_REFLECTION.edgeBlendDepth / SCENE.height},extensionDepth);
   float reflectionPresence=mix(1.,.16,settled);
-  vec3 softenedReflection=mix(river,reflectionColor,reflectionPresence);
-  color=mix(edgeColor,softenedReflection,settled);
+  color=mix(river,reflectionColor,reflectionPresence);
+  if(settled<1.){
+   vec2 edgePoint=vec2(q.x,1.-extensionDepth+(q.y-p.y));
+   color=mix(street(edgePoint),color,settled);
+  }
+ }else if(p.x<0.||p.x>1.){
+  color=mix(sky,river,smoothstep(.65,1.,p.y));
+ }else if(p.y<0.){
+  color=sky;
+ }else{
+  color=street(q);
  }
  float glint=pow(max(0.,sin(p.y*275.+sin(p.x*18.+clock*.18)*1.4+clock*1.1)),14.);
  float shimmer=glint*(.4+.6*pow(.5+.5*sin(p.x*31.-clock*.7),2.))*motion;
@@ -164,30 +182,36 @@ export function createRenderer(
   gl.enableVertexAttribArray(pos);
   gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
   const unlitImages = [day, night];
-  const sceneTextures = [];
+  // At first paint both tones usually refer to one image. Bind it twice,
+  // then allocate the other texture only when the clock crosses twilight.
+  const sceneTextures = new Map();
   let streetState = false;
   function uploadSceneImages(images) {
+    for (const [source, texture] of sceneTextures) {
+      if (!images.includes(source)) {
+        gl.deleteTexture(texture);
+        sceneTextures.delete(source);
+      }
+    }
     images.forEach((image, i) => {
       gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, sceneTextures[i]);
+      if (sceneTextures.has(image)) {
+        gl.bindTexture(gl.TEXTURE_2D, sceneTextures.get(image));
+        return;
+      }
+      const texture = gl.createTexture();
+      sceneTextures.set(image, texture);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
     });
   }
-  [day, night].forEach((img, i) => {
-    gl.activeTexture(gl.TEXTURE0 + i);
-    const t = gl.createTexture();
-    sceneTextures.push(t);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
-    gl.uniform1i(
-      gl.getUniformLocation(program, i ? "nightImage" : "dayImage"),
-      i,
-    );
-  });
+  uploadSceneImages(unlitImages);
+  gl.uniform1i(gl.getUniformLocation(program, "dayImage"), 0);
+  gl.uniform1i(gl.getUniformLocation(program, "nightImage"), 1);
   gl.activeTexture(gl.TEXTURE2);
   const fieldTexture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, fieldTexture);
