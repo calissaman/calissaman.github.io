@@ -30,8 +30,9 @@ export const TREE_HOTSPOTS = [
   {
     kind: "angsana",
     selector: ".angsana-hotspot",
-    rect: [960, 0, 576, 225],
-    clip: "polygon(0 0,100% 0,100% 100%,54% 80%,30% 48%,0 35%)",
+    // Continue down the leafy edge below the phone header, clear of both blue windows.
+    rect: [960, 0, 576, 414],
+    clip: "polygon(0 0,100% 0,100% 100%,41% 100%,41% 34%,30% 26%,0 19%)",
   },
 ];
 

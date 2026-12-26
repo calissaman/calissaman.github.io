@@ -349,6 +349,23 @@ p {
   background: #fff8d920;
   outline-color: #fff6d6;
 }
+/* Keep the whole water surface available to touch and mouse input. */
+.make-ripples {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -50%);
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: #062633;
+  color: #fff9ee;
+  font: 500 13px var(--sans);
+  white-space: nowrap;
+}
+.make-ripples:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
 .scene-clock {
   position: absolute;
   left: clamp(22px, 4vw, 64px);
@@ -730,7 +747,7 @@ p {
   grid-template-columns: 1fr auto 1fr;
   align-items: end;
   gap: 20px;
-  text-shadow: 0 1px 10px #001b22;
+  text-shadow: 0 1px 3px #001b22, 0 1px 10px #001b22;
 }
 .scene-caption {
   font: italic 19px var(--serif);

@@ -15,6 +15,7 @@ const NORMAL_GAIN = 1.8;
 
 export function createWaterSurface() {
   const frame = {
+    waveSpeed: WAVE_SPEED, // grid cells per simulation second
     data: new Uint8Array(0),
     width: 0,
     height: 0,

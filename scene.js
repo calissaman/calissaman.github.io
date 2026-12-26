@@ -40,7 +40,8 @@ import {
   createDaylightEffects,
   daylightAt,
 } from "./daylight-effects.js?v=20260916-106";
-import { createWaterSurface } from "./water-surface.js?v=20260912-29";
+import { createAfterRain } from "./after-rain.js?v=20261226-168";
+import { createWaterSurface } from "./water-surface.js?v=20261226-168";
 import { createSceneResolution } from "./scene-resolution.js?v=20260913-40";
 import {
   morningGloryAt,
@@ -58,7 +59,7 @@ import {
 import {
   createTreeBlooms,
   TREE_HOTSPOTS,
-} from "./tree-blooms.js?v=20260919-128";
+} from "./tree-blooms.js?v=20261226-168";
 
 const TAN_HUA_BLOOMS = Object.freeze([
   { x: 701, y: 690, angle: -0.24 },
@@ -324,7 +325,21 @@ export function createScene({ onThemeChange } = {}) {
     });
   }
   const sim = createSimulation();
+  const afterRain = createAfterRain(sim);
   const waterSurface = createWaterSurface();
+  const rippleButton = document.createElement("button");
+  rippleButton.type = "button";
+  rippleButton.className = "make-ripples";
+  rippleButton.textContent = "Make ripples";
+  stage.querySelector(".angsana-hotspot").after(rippleButton);
+  function rippleAt(x, y) {
+    addRipple(sim, x, y);
+    status.textContent = "Ripples spread across the water.";
+    if (reduced) manualMotion = true;
+    requestDraw();
+  }
+  // Keep the wave clear of the focus label, even on the portrait crop.
+  rippleButton.addEventListener("click", () => rippleAt(935, 948));
   const daylightEffects = createDaylightEffects();
   let down = null;
   const resolution = createSceneResolution();
@@ -665,6 +680,8 @@ export function createScene({ onThemeChange } = {}) {
         height: `${h * layout.scale}px`,
       });
     }
+    rippleButton.style.left = `${layout.x + 620 * layout.scale}px`;
+    rippleButton.style.top = `${layout.y + 888 * layout.scale}px`;
     windows.resize(layout);
     lighting.resize(layout);
     Object.assign(
@@ -735,10 +752,7 @@ export function createScene({ onThemeChange } = {}) {
       status.textContent = "Playing Blue Moon by Zara Larsson.";
       return;
     }
-    if (tap && inWaterSurface(p.x, p.y)) {
-      addRipple(sim, p.x, p.y);
-      status.textContent = "Ripples spread across the water.";
-    }
+    if (tap && inWaterSurface(p.x, p.y)) rippleAt(p.x, p.y);
   });
   function enableTree(kind, available) {
     enabledBlooms[kind] = available;
@@ -846,6 +860,12 @@ export function createScene({ onThemeChange } = {}) {
     });
     gardenVisitor.draw(ctx, displayNight);
     drawMorningGlory(ctx, morningGlory, displayMorningGlory, displayNight);
+    afterRain.draw(ctx, {
+      night: displayNight,
+      reduced,
+      layout,
+      waterField: waterSurface.frame,
+    });
     flowers?.draw(ctx, displayNight);
     treeBlooms.draw(ctx, angsanaFlower, displayNight);
     for (const { x, y, angle } of TAN_HUA_BLOOMS) {
@@ -892,6 +912,7 @@ export function createScene({ onThemeChange } = {}) {
     last = now;
     stepSimulation(sim, dt, reduced);
     treeBlooms.step(reduced);
+    afterRain.step(reduced);
     const easing = reduced ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 4);
     displayNight += (targetNight - displayNight) * easing;
     displayDaylight += (targetDaylight - displayDaylight) * easing;
